@@ -27,11 +27,19 @@ final class Test: XCTestCase {
             XCTAssertGreaterThan(requests(), before)
         }
     }
+    func chooseModes() {
+        sb.buttons["Refresh departures"].firstMatch.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: -2)).press(forDuration: 2)
+        sleep(1); snap("8-menu")
+        let edit = sb.buttons["Edit Widget"]
+        XCTAssert(edit.waitForExistence(timeout: 5)); edit.tap(); sleep(3); snap("8-options")
+        for name in ["Train", "Bus"] { sb.switches[name].firstMatch.tap(); sleep(1) }
+        snap("8-options-off"); XCUIDevice.shared.press(.home); sleep(12); snap("9-two-modes")
+    }
     func testWidget() {
         let app = XCUIApplication(bundleIdentifier: "pjsheehan.Poppy")
         app.launch(); allow(); sleep(12); snap("1-app")
         XCUIDevice.shared.press(.home); sleep(2)
-        defer { refresh() }
+        defer { refresh(); chooseModes() }
         for (i, size) in [(1, "medium")] {
             sb.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.72)).press(forDuration: 2.5)
             sleep(1); snap("2-\(size)-jiggle")
