@@ -32,6 +32,14 @@ struct WidgetContent: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 buttons(small ? Text("Refresh") : nil)
             }
+            if let timing = entry.timing {
+                Text(timing)
+                    .font(.system(size: 9, design: .monospaced))
+                    .foregroundStyle(violet)
+                    .lineLimit(small ? 2 : 1)
+                    .minimumScaleFactor(0.6)
+                    .layoutPriority(1)
+            }
         }
     }
 

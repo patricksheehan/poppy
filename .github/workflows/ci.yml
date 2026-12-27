@@ -28,8 +28,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          xcrun --sdk iphonesimulator swiftc -typecheck -parse-as-library -swift-version 5 \
-            -target arm64-apple-ios17.0-simulator targets/widget/*.swift
+          for debug in "" "-D DEBUG"; do # debug builds also show timings
+            xcrun --sdk iphonesimulator swiftc -typecheck -parse-as-library -swift-version 5 $debug \
+              -target arm64-apple-ios17.0-simulator targets/widget/*.swift
+          done
 
   # The server that holds the Transitland key.
   api:

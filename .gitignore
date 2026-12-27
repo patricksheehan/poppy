@@ -111,3 +111,4 @@ sign/.env
 # Cloudflare Worker
 .wrangler/
 .dev.vars
+/worker/.bench/

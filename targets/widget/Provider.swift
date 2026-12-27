@@ -12,6 +12,8 @@ struct Entry: TimelineEntry {
     var date: Date
     var choice = Choice()
     var content: Content
+    /// How long this took to load. Only in debug builds.
+    var timing: String?
 
     static func sample(at now: Date) -> Entry {
         Entry(date: now, content: .departures(Nearby.sample(at: now).upcoming(at: now), updated: now))
@@ -34,12 +36,12 @@ struct Provider: AppIntentTimelineProvider {
 
     func snapshot(for intent: ModesIntent, in context: Context) async -> Entry {
         if context.isPreview { return .sample(at: .now) }
-        return await load(in: context).entries[0]
+        return await load(intent, in: context).entries[0]
     }
 
     func timeline(for intent: ModesIntent, in context: Context) async -> Timeline<Entry> {
         let size = context.family.description
-        guard Loading.isFirstTimeline(for: size) else { return await load(in: context) }
+        guard Loading.isFirstTimeline(for: size) else { return await load(intent, in: context) }
         // iOS usually asks again by itself. If it has not soon, ask it to.
         ProcessInfo.processInfo.performExpiringActivity(withReason: "Load departures") { expired in
             if expired { return }
@@ -49,23 +51,24 @@ struct Provider: AppIntentTimelineProvider {
         return loadingTimeline(in: context)
     }
 
-    private func load(in context: Context) async -> Timeline<Entry> {
+    private func load(_ intent: ModesIntent, in context: Context) async -> Timeline<Entry> {
+        var timing = Timing(intent, size: context.family.description)
         let choice = Choice.load()
         let modes = choice.shown
         let settings = Settings.load()
         let stopsEach = Self.stopsEach(choice, context.family)
         do {
-            let nearby = try await fetch(modes, stopsEach: stopsEach, settings)
+            let nearby = try await fetch(modes, stopsEach: stopsEach, settings, &timing)
             let saved = Saved(nearby: nearby, date: nearby.updated, place: settings.place, modes: modes)
             saved.store()
-            return Timeline(entries: countdown(saved, choice), policy: .after(.now.addingTimeInterval(Self.refreshMinutes * 60)))
+            return Timeline(entries: timing.finish(countdown(saved, choice), modes), policy: .after(.now.addingTimeInterval(Self.refreshMinutes * 60)))
         } catch {
             if let saved = Saved.load(place: settings.place, modes: modes) {
-                return Timeline(entries: countdown(saved, choice), policy: .after(.now.addingTimeInterval(Self.retryMinutes * 60)))
+                return Timeline(entries: timing.finish(countdown(saved, choice), modes, failed: true), policy: .after(.now.addingTimeInterval(Self.retryMinutes * 60)))
             }
             let text = (error as? Problem)?.text ?? "Could not load departures."
             return Timeline(
-                entries: [Entry(date: .now, choice: choice, content: .message(text))],
+                entries: timing.finish([Entry(date: .now, choice: choice, content: .message(text))], modes, failed: true),
                 policy: .after(.now.addingTimeInterval(Self.retryMinutes * 60))
             )
         }
@@ -109,13 +112,15 @@ struct Provider: AppIntentTimelineProvider {
         return entries
     }
 
-    private func fetch(_ modes: [Mode], stopsEach: Int, _ settings: Settings) async throws -> Nearby {
+    private func fetch(_ modes: [Mode], stopsEach: Int, _ settings: Settings, _ timing: inout Timing) async throws -> Nearby {
         guard let server = settings.serverUrl else { throw Problem(text: "Open Poppy once to set up this widget.") }
         let here: CLLocationCoordinate2D
         if let place = settings.place {
             here = .init(latitude: place.lat, longitude: place.lon)
         } else {
-            here = try await Locator.locate(inHurry: Loading.isForPress)
+            let start = Date.now
+            defer { timing.location = Date.now.timeIntervalSince(start) }
+            here = try await Locator.locate(inHurry: Loading.isForPress, ignoringKnown: timing.ignoresKnownLocation)
         }
         // Four decimals, about 10 m, is as exact as this needs to be.
         let url = server.appending(path: "nearby").appending(queryItems: [
@@ -125,9 +130,14 @@ struct Provider: AppIntentTimelineProvider {
             URLQueryItem(name: "stops", value: String(stopsEach)),
         ])
         let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        let start = Date.now
+        defer { timing.server = Date.now.timeIntervalSince(start) }
         let (data, response) = try await URLSession.shared.data(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-        return try JSONDecoder().decode(Nearby.self, from: data)
+        let nearby = try JSONDecoder().decode(Nearby.self, from: data)
+        // More than a second, because the server's clock may be a little behind this one.
+        timing.serverHadIt = nearby.updated < start.addingTimeInterval(-1)
+        return nearby
     }
 }
 
@@ -145,8 +155,13 @@ final class Locator: NSObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
     private var continuation: CheckedContinuation<CLLocation, Error>?
 
-    static func locate(inHurry: Bool) async throws -> CLLocationCoordinate2D {
-        try await Locator().run(maxAge: inHurry ? recentSecondsInHurry : recentSeconds).coordinate
+    /// Fixes from before this do not count.
+    private var earliest = Date.distantPast
+
+    static func locate(inHurry: Bool, ignoringKnown: Bool) async throws -> CLLocationCoordinate2D {
+        let locator = Locator()
+        if ignoringKnown { locator.earliest = .now }
+        return try await locator.run(maxAge: inHurry ? recentSecondsInHurry : recentSeconds).coordinate
     }
 
     private func run(maxAge: Double) async throws -> CLLocation {
@@ -172,7 +187,8 @@ final class Locator: NSObject, CLLocationManagerDelegate {
     }
 
     private func isGoodEnough(_ location: CLLocation, maxAge: Double = Locator.recentSeconds) -> Bool {
-        -location.timestamp.timeIntervalSinceNow < maxAge
+        location.timestamp >= earliest
+            && -location.timestamp.timeIntervalSinceNow < maxAge
             && (0...Self.goodEnoughMeters).contains(location.horizontalAccuracy)
     }
 

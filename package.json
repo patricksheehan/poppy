@@ -31,7 +31,8 @@
     "web": "expo start --web",
     "test": "node --test 'test/*.test.ts' 'worker/*.test.ts'",
     "typecheck": "tsc",
-    "sign": "node sign/main.ts"
+    "sign": "node sign/main.ts",
+    "bench": "node worker/bench.ts"
   },
   "private": true
 }
