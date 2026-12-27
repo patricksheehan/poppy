@@ -99,8 +99,12 @@ struct Settings: Decodable {
     }
 }
 
-/// The last good answer, to fall back on when there is no signal, e.g. underground.
+/// A recent good answer, to fall back on when there is no signal, e.g. underground,
+/// and to know which stops to show while loading. The last one for each set of modes is kept.
 struct Saved: Codable {
+    /// How long to count down from one answer. After this it is too old to trust.
+    static let usableSeconds = 3600.0
+
     var nearby: Nearby
     var date: Date
     var place: Place?
@@ -108,18 +112,54 @@ struct Saved: Codable {
 
     private static let key = "nearby"
 
-    /// Nil when the last answer was for another place, or lacks one of `modes`.
+    /// The usable answers for this place, newest first.
+    private static func recent(place: Place?) -> [Saved] {
+        let all = UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([Saved].self, from: $0) } ?? []
+        return all
+            .filter { $0.place == place && $0.date.addingTimeInterval(usableSeconds) > .now }
+            .sorted { $0.date > $1.date }
+    }
+
+    /// The newest answer that has all of `modes`.
     static func load(place: Place?, modes: [Mode]) -> Saved? {
-        guard let data = UserDefaults.standard.data(forKey: key),
-              var saved = try? JSONDecoder().decode(Saved.self, from: data),
-              saved.place == place, Set(modes).isSubset(of: saved.modes)
-        else { return nil }
+        guard var saved = recent(place: place).first(where: { Set(modes).isSubset(of: $0.modes) }) else { return nil }
         saved.nearby.modes.removeAll { !modes.contains($0.mode) }
         return saved
     }
 
+    /// The stops that will probably be shown for `modes`. Only their names and number of rows matter.
+    static func expectedStops(place: Place?, modes: [Mode], stopsEach: Int) -> [NearbyMode] {
+        let recent = recent(place: place)
+        let stops = modes.flatMap { mode in
+            // An answer for this mode alone has more of its stops.
+            let alone = modes.count == 1 ? recent.first { $0.modes == modes } : nil
+            guard let saved = alone ?? recent.first(where: { $0.modes.contains(mode) }) else { return [unknownStop(mode)] }
+            return Array(saved.nearby.modes.filter { $0.mode == mode }.prefix(stopsEach))
+        }
+        return stops.isEmpty ? modes.map(unknownStop) : stops
+    }
+
+    private static func unknownStop(_ mode: Mode) -> NearbyMode {
+        let row = Row(route: "", destination: "", color: nil, departures: [])
+        return NearbyMode(mode: mode, stop: nil, rows: [row, row])
+    }
+
     func store() {
-        UserDefaults.standard.set(try? JSONEncoder().encode(self), forKey: Self.key)
+        let others = Self.recent(place: place).filter { $0.modes != modes }
+        UserDefaults.standard.set(try? JSONEncoder().encode([self] + others), forKey: Self.key)
+    }
+}
+
+/// Whether widgets should show the new choice at once, without waiting for its times.
+enum Loading {
+    private static let key = "loadingUntil"
+
+    /// Ends by itself, in case iOS stops the widget before `end`.
+    static func begin() { UserDefaults.standard.set(Date.now.addingTimeInterval(3), forKey: key) }
+    static func end() { UserDefaults.standard.removeObject(forKey: key) }
+
+    static var isOn: Bool {
+        (UserDefaults.standard.object(forKey: key) as? Date).map { $0 > .now } ?? false
     }
 }
 

@@ -4,6 +4,8 @@ import WidgetKit
 struct Entry: TimelineEntry {
     enum Content {
         case departures([NearbyMode], updated: Date)
+        /// Stops whose lines and times are still to come. `dim` alternates, to make them pulse.
+        case loading([NearbyMode], dim: Bool)
         case message(String)
     }
 
@@ -22,8 +24,6 @@ struct Problem: Error {
 }
 
 struct Provider: AppIntentTimelineProvider {
-    /// How long to count down from one answer. After this it is too old to trust.
-    private static let usableMinutes = 60
     /// Each refresh costs about 7 requests of the server's monthly quota.
     /// iOS never says when the widget is looked at, so ask often. It allows about
     /// 40 to 70 refreshes a day, and more for widgets that are seen more.
@@ -41,13 +41,17 @@ struct Provider: AppIntentTimelineProvider {
         let choice = Choice.load()
         let modes = choice.shown
         let settings = Settings.load()
+        let stopsEach = choice.selected == nil ? 1 : Self.stops(in: context.family)
+        if Loading.isOn {
+            return loadingTimeline(Saved.expectedStops(place: settings.place, modes: modes, stopsEach: stopsEach), choice)
+        }
         do {
-            let nearby = try await fetch(modes, stopsEach: choice.selected == nil ? 1 : Self.stops(in: context.family), settings)
+            let nearby = try await fetch(modes, stopsEach: stopsEach, settings)
             let saved = Saved(nearby: nearby, date: nearby.updated, place: settings.place, modes: modes)
             saved.store()
             return timeline(saved, choice, refreshAfter: Self.refreshMinutes)
         } catch {
-            if let saved = Saved.load(place: settings.place, modes: modes), saved.date.addingTimeInterval(Double(Self.usableMinutes) * 60) > .now {
+            if let saved = Saved.load(place: settings.place, modes: modes) {
                 return timeline(saved, choice, refreshAfter: Self.retryMinutes)
             }
             let text = (error as? Problem)?.text ?? "Could not load departures."
@@ -61,10 +65,20 @@ struct Provider: AppIntentTimelineProvider {
     /// How many stops of one mode fit. The server gives at most 4.
     private static func stops(in family: WidgetFamily) -> Int { family == .systemLarge ? 4 : 2 }
 
+    /// Shown until ToggleModeIntent asks for another timeline, which has the times.
+    private func loadingTimeline(_ stops: [NearbyMode], _ choice: Choice) -> Timeline<Entry> {
+        let now = Date.now
+        let entries = (0..<30).map { second in
+            Entry(date: now.addingTimeInterval(Double(second)), choice: choice, content: .loading(stops, dim: second % 2 == 1))
+        }
+        // In case the other request is lost.
+        return Timeline(entries: entries, policy: .after(now.addingTimeInterval(10)))
+    }
+
     /// One entry a minute, so the countdown runs without asking the server again.
     private func timeline(_ saved: Saved, _ choice: Choice, refreshAfter minutes: Double) -> Timeline<Entry> {
         let now = Date.now
-        let end = saved.date.addingTimeInterval(Double(Self.usableMinutes) * 60)
+        let end = saved.date.addingTimeInterval(Saved.usableSeconds)
         var entries = stride(from: now, to: end, by: 60).map { date in
             let modes = saved.nearby.upcoming(at: date)
             return Entry(date: date, choice: choice, content: modes.isEmpty

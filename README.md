@@ -34,7 +34,7 @@ With your own key, a refresh uses about 7 requests, or 12 when you have moved. I
 
 Shows the same departures on the Home Screen, in three sizes. It needs iOS 17 and a server (see Deployment), and you have to open the app once first. When you add it, allow it to use your location, or enter an address in the app.
 
-Its buttons choose what it shows, as in the app, and the two share one choice. The small size has no room for them and just follows. The buttons do nothing while the phone is locked.
+Its buttons choose what it shows, as in the app, and the two share one choice. The small size has no room for them and just follows. The buttons do nothing while the phone is locked. After a press, the stops change at once and their lines and times follow.
 
 To see it without unlocking, add it to the Today View, then swipe right on the Lock Screen.
 
