@@ -39,7 +39,7 @@ const MODE_LABELS: Record<Mode, string> = {
 };
 
 // For the selected mode. Each stop costs about 2 requests, so they load a few at a time.
-const STOPS_AT_A_TIME = 3;
+const STOPS_AT_A_TIME = 4;
 const MAX_STOPS = 6; // the most that the server gives
 const OLD_MS = 5 * 60_000;
 
@@ -155,7 +155,7 @@ function Departures(props: DeparturesProps) {
         {mayHaveMore && (
           <Pressable
             accessibilityRole="button"
-            onPress={() => setMore({ mode: selected, stops: stops + STOPS_AT_A_TIME })}
+            onPress={() => setMore({ mode: selected, stops: Math.min(stops + STOPS_AT_A_TIME, MAX_STOPS) })}
             style={styles.moreStops}
           >
             <Text style={[text, styles.moreStopsText]}>More stops</Text>
