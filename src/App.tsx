@@ -13,13 +13,16 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { minutesUntil, toRows, type Row } from '../core/departures.ts';
+import type { Place } from '../core/geocode.ts';
 import type { NearbyMode } from '../core/nearby.ts';
 import type { Mode } from '../core/types.ts';
+import { AddressForm } from './AddressForm';
 import { SERVER_URL } from './config';
 import { KeyForm } from './KeyForm';
 import { colors, text } from './theme';
 import { useApiKey } from './useApiKey';
 import { useNearby } from './useNearby';
+import { usePlace } from './usePlace';
 
 const MODE_INFO = {
   bus: { label: 'Bus', icon: 'bus' },
@@ -32,8 +35,11 @@ export default function App() {
     RobotoMono: require('../assets/RobotoMono-Regular.ttf'),
   });
   const { apiKey, saveApiKey } = useApiKey();
+  const { place, savePlace } = usePlace();
   const [demo, setDemo] = useState(process.env.EXPO_PUBLIC_DEMO === '1');
-  const ready = (fontsReady || fontError) && (demo || SERVER_URL || apiKey !== undefined);
+  const ready =
+    (fontsReady || fontError) &&
+    (demo || (place !== undefined && (SERVER_URL || apiKey !== undefined)));
   if (!ready) return <View style={styles.screen} />;
 
   return (
@@ -44,6 +50,8 @@ export default function App() {
           <Departures
             apiKey={apiKey ?? ''}
             demo={demo}
+            place={place ?? null}
+            onChangePlace={savePlace}
             onChangeKey={() => {
               setDemo(false);
               saveApiKey('');
@@ -62,15 +70,28 @@ export default function App() {
 interface DeparturesProps {
   apiKey: string;
   demo: boolean;
+  place: Place | null;
+  onChangePlace: (place: Place | null) => void;
   onChangeKey: () => void;
 }
 
-function Departures({ apiKey, demo, onChangeKey }: DeparturesProps) {
-  const { modes, updatedAt, error, loading, now, refresh } = useNearby(apiKey, demo);
+function Departures({ apiKey, demo, place, onChangePlace, onChangeKey }: DeparturesProps) {
+  const { modes, updatedAt, error, locationFailed, loading, now, refresh } = useNearby(
+    apiKey,
+    demo,
+    place,
+  );
+  const [enteringAddress, setEnteringAddress] = useState(false);
+  const showForm = !demo && (enteringAddress || locationFailed);
+  const changePlace = (next: Place | null) => {
+    setEnteringAddress(false);
+    onChangePlace(next);
+  };
   return (
     <>
       <ScrollView
         contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
             refreshing={loading && modes !== undefined}
@@ -80,12 +101,27 @@ function Departures({ apiKey, demo, onChangeKey }: DeparturesProps) {
         }
       >
         {error && <Text style={[text, styles.error]}>{error}</Text>}
-        {!modes && !error && <ActivityIndicator color={colors.orange} style={styles.spinner} />}
+        {showForm && <AddressForm onChoose={changePlace} />}
+        {!modes && !error && !showForm && <ActivityIndicator color={colors.orange} style={styles.spinner} />}
         {modes?.map((m) => (
           <ModeSection key={m.mode} nearby={m} now={now} />
         ))}
       </ScrollView>
       <View style={styles.footer}>
+        {!demo && place && (
+          <Text style={[text, styles.footerText]}>Near {place.label}</Text>
+        )}
+        {!demo && (
+          <View style={styles.footerLinks}>
+            {!locationFailed && (
+              <FooterLink
+                label={enteringAddress ? 'Cancel' : place ? 'Change address' : 'Enter an address'}
+                onPress={() => setEnteringAddress(!enteringAddress)}
+              />
+            )}
+            {place && <FooterLink label="Use my location" onPress={() => changePlace(null)} />}
+          </View>
+        )}
         {updatedAt !== undefined && (
           <Text style={[text, styles.footerText]}>
             {demo ? 'Made-up times, not real departures' : `Updated ${ago(now - updatedAt)}`}
@@ -94,14 +130,18 @@ function Departures({ apiKey, demo, onChangeKey }: DeparturesProps) {
           </Text>
         )}
         {(demo || !SERVER_URL) && (
-          <Pressable accessibilityRole="button" onPress={onChangeKey} hitSlop={8}>
-            <Text style={[text, styles.footerText, styles.link]}>
-              {demo ? 'Use real times' : 'Change API key'}
-            </Text>
-          </Pressable>
+          <FooterLink label={demo ? 'Use real times' : 'Change API key'} onPress={onChangeKey} />
         )}
       </View>
     </>
+  );
+}
+
+function FooterLink({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} hitSlop={8}>
+      <Text style={[text, styles.footerText, styles.link]}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -187,6 +227,7 @@ const styles = StyleSheet.create({
   scheduled: { color: colors.gray },
   empty: { color: colors.gray, fontSize: 15 },
   footer: { padding: 8, gap: 6, alignItems: 'center' },
+  footerLinks: { flexDirection: 'row', gap: 24 },
   footerText: { color: colors.orange, fontSize: 13, textAlign: 'center' },
   link: { textDecorationLine: 'underline' },
 });
