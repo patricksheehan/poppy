@@ -20,9 +20,9 @@ export function modeOf(routeType: number): Mode | undefined {
 
 // Look close by first and widen only when nothing is there.
 const SEARCH_RADII: Record<Mode, number[]> = {
-  bus: [400, 1_600, 8_000],
-  lightRail: [1_600, 8_000, 40_000],
-  train: [3_200, 16_000, 60_000],
+  bus: [400, 1_600],
+  lightRail: [1_600, 5_000],
+  train: [3_200, 25_000],
 };
 
 // Agencies often appear in several feeds. In the Bay Area only the regional
@@ -37,11 +37,12 @@ export interface StopGroup {
   stopIds: string[];
 }
 
-export async function findNearestStop(
+/** Nearest first. */
+export async function findStops(
   here: LatLon,
   mode: Mode,
   apiKey: string,
-): Promise<StopGroup | undefined> {
+): Promise<StopGroup[]> {
   for (const radius of SEARCH_RADII[mode]) {
     const url = new URL(`${BASE}/stops`);
     url.searchParams.set('lat', String(here.lat));
@@ -50,17 +51,16 @@ export async function findNearestStop(
     url.searchParams.set('served_by_route_types', ROUTE_TYPES[mode].join(','));
     // Results are not in distance order, so a truncated page could miss the nearest.
     url.searchParams.set('limit', '1000');
-    url.searchParams.set('apikey', apiKey);
-    const group = pickStopGroup((await getJson(url)).stops ?? [], here, mode);
-    if (group) return group;
+    const groups = groupStops((await getJson(url, { apikey: apiKey })).stops ?? [], here, mode);
+    if (groups.length > 0) return groups;
   }
-  return undefined;
+  return [];
 }
 
 const SAME_PLACE_METERS = 150;
 const MAX_STOPS_PER_GROUP = 4; // each stop costs one API request
 
-export function pickStopGroup(rawStops: any[], here: LatLon, mode: Mode): StopGroup | undefined {
+export function groupStops(rawStops: any[], here: LatLon, mode: Mode): StopGroup[] {
   // Collapse platforms into their station, which returns all its platforms at once.
   const byId = new Map<string, Candidate>();
   for (const raw of rawStops) {
@@ -76,24 +76,31 @@ export function pickStopGroup(rawStops: any[], here: LatLon, mode: Mode): StopGr
       distance: distanceMeters(here, at),
     });
   }
-  const sorted = [...byId.values()].sort((a, b) => a.distance - b.distance);
-  let nearest = sorted[0];
-  if (!nearest) return undefined;
+  let left = [...byId.values()].sort((a, b) => a.distance - b.distance);
+  if (left.some((s) => PREFERRED_FEEDS.includes(s.feed))) {
+    left = left.filter((s) => PREFERRED_FEEDS.includes(s.feed));
+  }
 
-  const around = sorted.filter((s) => distanceMeters(s.at, nearest.at) <= SAME_PLACE_METERS);
-  nearest = around.find((s) => PREFERRED_FEEDS.includes(s.feed)) ?? nearest;
-
-  // Opposite sides of a street are separate stops with the same (or swapped) name.
-  const place = placeKey(nearest.name);
-  const members = around
-    .filter((s) => s.feed === nearest.feed && placeKey(s.name) === place)
-    .slice(0, MAX_STOPS_PER_GROUP);
-  return {
-    mode,
-    name: nearest.name,
-    distanceMeters: nearest.distance,
-    stopIds: members.map((s) => s.id),
-  };
+  const groups: StopGroup[] = [];
+  while (left.length > 0) {
+    // Opposite sides of a street are separate stops with the same (or swapped) name.
+    const nearest = left[0];
+    const place = placeKey(nearest.name);
+    const members = left.filter(
+      (s) =>
+        s.feed === nearest.feed &&
+        placeKey(s.name) === place &&
+        distanceMeters(s.at, nearest.at) <= SAME_PLACE_METERS,
+    );
+    groups.push({
+      mode,
+      name: nearest.name,
+      distanceMeters: nearest.distance,
+      stopIds: members.slice(0, MAX_STOPS_PER_GROUP).map((s) => s.id),
+    });
+    left = left.filter((s) => !members.includes(s));
+  }
+  return groups;
 }
 
 interface Candidate {
@@ -108,6 +115,7 @@ interface Candidate {
 export function placeKey(name: string): string {
   return name
     .toLowerCase()
+    .replace(/\(.*?\)/g, '') // "Broadway & 14th St (12th St BART)"
     .split(/\s*(?:&|\/|@|\band\b)\s*/)
     .map((part) => part.replace(/\b(street|st|avenue|ave|boulevard|blvd|road|rd)\b\.?/g, '').trim())
     .sort()
@@ -123,8 +131,7 @@ export async function fetchTransitlandDepartures(
   const url = new URL(`${BASE}/stops/${encodeURIComponent(stopId)}/departures`);
   url.searchParams.set('next', String(withinSeconds));
   url.searchParams.set('limit', '200');
-  url.searchParams.set('apikey', apiKey);
-  return parseTransitlandDepartures(await getJson(url), stopId);
+  return parseTransitlandDepartures(await getJson(url, { apikey: apiKey }), stopId);
 }
 
 export function parseTransitlandDepartures(json: any, stopId: string): Departure[] {
@@ -144,7 +151,7 @@ export function parseTransitlandDepartures(json: any, stopId: string): Departure
         if (found.get(key)?.realtime && !live) continue;
         found.set(key, {
           mode,
-          route: route.route_short_name || '',
+          route: lineName(route.route_short_name),
           destination: d.stop_headsign || d.trip.trip_headsign || route.route_long_name || '',
           direction: String(d.trip.direction_id ?? ''),
           stopId,
@@ -156,6 +163,13 @@ export function parseTransitlandDepartures(json: any, stopId: string): Departure
     }
   }
   return [...found.values()];
+}
+
+/** BART's names ("Blue-N") only repeat the colour and direction that are already shown. */
+function lineName(shortName?: string): string {
+  return shortName && !/^(red|orange|yellow|green|blue|gr[ae]y|beige)-[ns]$/i.test(shortName)
+    ? shortName
+    : '';
 }
 
 export function distanceMeters(a: LatLon, b: LatLon): number {

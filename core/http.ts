@@ -1,9 +1,11 @@
-/** GETs JSON. Errors name the host only, because URLs carry API keys. */
-export async function getJson(url: URL, timeoutMs = 15_000): Promise<any> {
+const TIMEOUT_MS = 15_000;
+
+/** GETs JSON. Errors name the host only, because some URLs carry API keys. */
+export async function getJson(url: URL, headers: Record<string, string> = {}): Promise<any> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const res = await fetch(url.toString(), { signal: controller.signal });
+    const res = await fetch(url.toString(), { headers, signal: controller.signal });
     if (!res.ok) throw new Error(`${url.hostname} ${explain(res.status)}`);
     // 511.org prefixes its JSON with a byte order mark, which JSON.parse rejects.
     const text = (await res.text()).replace(/^\uFEFF/, '');

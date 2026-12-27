@@ -4,7 +4,7 @@ import { parseBartDepartures } from '../core/bart.ts';
 import { minutesUntil, toRows } from '../core/departures.ts';
 import { fetch511Departures } from '../core/fiveEleven.ts';
 import { createNearbyLoader } from '../core/nearby.ts';
-import { modeOf, parseTransitlandDepartures, pickStopGroup, placeKey } from '../core/transitland.ts';
+import { modeOf, parseTransitlandDepartures, groupStops, placeKey } from '../core/transitland.ts';
 import type { Departure } from '../core/types.ts';
 
 const NOW = Date.parse('2026-12-27T20:00:00Z');
@@ -36,36 +36,37 @@ test('route types map to the three modes', () => {
 
 test('street corners match whichever way round they are named', () => {
   assert.equal(placeKey('Mission St & 16th St'), placeKey('16th Street / Mission'));
+  assert.equal(placeKey('Broadway & 14th St (12th St BART)'), placeKey('Broadway & 14th St'));
   assert.notEqual(placeKey('Mission St & 16th St'), placeKey('Mission St & 15th St'));
 });
 
 test('nearest stop is chosen by distance and includes the other side of the street', () => {
-  const group = pickStopGroup([
+  const [group] = groupStops([
     rawStop(1, 'Mission St & 20th St', 37.7587, -122.4190),
     rawStop(2, 'Mission St & 16th St', 37.7650, -122.4197),
     rawStop(3, '16th St & Mission St', 37.7652, -122.4199),
     rawStop(4, 'Mission St & 15th St', 37.7662, -122.4199),
   ], HERE, 'bus');
-  assert.deepEqual(group?.stopIds.sort(), ['2', '3']);
+  assert.deepEqual(group.stopIds.sort(), ['2', '3']);
 });
 
 test('platforms collapse into their station', () => {
   const parent = { id: 90, stop_name: '16th Street / Mission', geometry: { coordinates: [-122.4197, 37.765] } };
-  const group = pickStopGroup([
+  const [group] = groupStops([
     rawStop(91, 'Platform 1', 37.765, -122.4197, { parent }),
     rawStop(92, 'Platform 2', 37.765, -122.4197, { parent }),
   ], HERE, 'train');
-  assert.deepEqual(group?.stopIds, ['90']);
-  assert.equal(group?.name, '16th Street / Mission');
+  assert.deepEqual(group.stopIds, ['90']);
+  assert.equal(group.name, '16th Street / Mission');
 });
 
 test('a stop that is in two feeds is used once, from the feed with live data', () => {
   const other = { feed_version: { feed: { onestop_id: 'f-sfmta' } } };
-  const group = pickStopGroup([
+  const [group] = groupStops([
     rawStop(1, 'Mission St & 16th St', 37.7649, -122.4205, other),
     rawStop(2, 'Mission St & 16th St', 37.7650, -122.4204),
   ], HERE, 'bus');
-  assert.deepEqual(group?.stopIds, ['2']);
+  assert.deepEqual(group.stopIds, ['2']);
 });
 
 test('Transitland: live time wins, cancellations go, platforms are merged', () => {
@@ -149,4 +150,24 @@ test('nearby: one mode failing leaves the others, and stops are remembered', asy
   assert.equal(searches, 3);
   await load(HERE);
   assert.equal(searches, 4); // only the failed mode searches again
+});
+
+test('nearby: an idle stop is skipped for the next one with departures', async () => {
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith('/departures')) {
+      return Response.json({ stops: [{ departures: url.pathname.includes('/1/') ? [] : [rawDeparture('a', 3)] }] });
+    }
+    return Response.json({ stops: [rawStop(1, 'A & B', 37.7648, -122.4214), rawStop(2, 'A & C', 37.7655, -122.4214)] });
+  };
+  const [bus, lightRail] = await createNearbyLoader('key')(HERE);
+  assert.equal(bus.stop?.name, 'A & C');
+  assert.equal(lightRail.stop?.name, 'A & B'); // nothing anywhere: name the nearest
+  assert.equal(lightRail.departures.length, 0);
+});
+
+test("BART's colour codes are not shown as line names", () => {
+  const route = { route_short_name: 'Blue-N', route_type: 1 };
+  const [d] = parseTransitlandDepartures({ stops: [{ departures: [rawDeparture('a', 1, { trip: { route } })] }] }, '1');
+  assert.equal(d.route, '');
 });

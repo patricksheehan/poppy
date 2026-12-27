@@ -24,7 +24,7 @@ To look around without a key, set `EXPO_PUBLIC_DEMO=1` in `.env`.
 
 Transitland covers agencies worldwide, so this is not limited to the Bay Area.
 
-**Before publishing to an app store:** the key is built into the app, where anyone can extract it, and everyone would share its 10,000 free requests a month. A refresh uses about 3 to 6 requests, plus 3 or more when you have moved. A public release needs a small server in between to hold the key and cache results.
+**Before publishing to an app store:** the key is built into the app, where anyone can extract it, and everyone would share its 10,000 free requests a month. A refresh uses about 5 requests, or 8 to 9 when you have moved. It refreshes when opened and every 2 minutes while on screen. A public release needs a small server in between to hold the key and cache results.
 
 ## LED sign
 
