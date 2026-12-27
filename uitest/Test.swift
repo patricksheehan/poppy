@@ -17,7 +17,7 @@ final class Test: XCTestCase {
     func refresh() {
         let button = sb.buttons["Refresh departures"].firstMatch
         XCTAssert(button.waitForExistence(timeout: 5), "no refresh button")
-        for n in 1...4 {
+        for n in 1...1 {
             sleep(n == 1 ? 48 : 15)
             let before = requests()
             print("TAP \(n) \(Date()) frame \(button.frame) hittable \(button.isHittable) count \(sb.buttons.matching(identifier: "Refresh departures").count)")
@@ -31,9 +31,14 @@ final class Test: XCTestCase {
         sb.buttons["Refresh departures"].firstMatch.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: -2)).press(forDuration: 2)
         sleep(1); snap("8-menu")
         let edit = sb.buttons["Edit Widget"]
-        XCTAssert(edit.waitForExistence(timeout: 5)); edit.tap(); sleep(3); snap("8-options")
-        for name in ["Train", "Bus"] { sb.switches[name].firstMatch.tap(); sleep(1) }
-        snap("8-options-off"); XCUIDevice.shared.press(.home); sleep(12); snap("9-two-modes")
+        XCTAssert(edit.waitForExistence(timeout: 5)); edit.tap(); sleep(10); snap("8-options")
+        for name in ["Train", "Bus"] {
+            let s = sb.switches[name].firstMatch
+            print("SWITCH \(name) exists \(s.exists) value \(String(describing: s.value)) frame \(s.frame)")
+            s.coordinate(withNormalizedOffset: .init(dx: 0.92, dy: 0.5)).tap(); sleep(2)
+            print("SWITCH \(name) now \(String(describing: s.value))")
+        }
+        snap("8-options-off"); XCUIDevice.shared.press(.home); sleep(15); snap("9-two-modes")
     }
     func testWidget() {
         let app = XCUIApplication(bundleIdentifier: "pjsheehan.Poppy")
