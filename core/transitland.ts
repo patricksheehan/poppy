@@ -9,19 +9,18 @@ const TRANSITLAND = 'https://transit.land/api/v2/rest';
 type Params = Record<string, string>;
 
 /**
- * Your own key, or the address of a server that adds one (see worker/), or, inside
- * that server, a function that makes the request.
+ * Your own key, or, inside the server that has one (see worker/), a function that
+ * makes the request.
  */
 export type Access =
   | { apiKey: string }
-  | { url: string }
   | { request: (path: string, params: Params) => Promise<any> };
 
 function get(path: string, params: Params, access: Access): Promise<any> {
   if ('request' in access) return access.request(path, params);
-  const url = new URL(('url' in access ? access.url : TRANSITLAND) + path);
+  const url = new URL(TRANSITLAND + path);
   for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
-  return getJson(url, 'apiKey' in access ? { apikey: access.apiKey } : {});
+  return getJson(url, { apikey: access.apiKey });
 }
 
 // GTFS basic route types, plus the extended ones that some agencies use.

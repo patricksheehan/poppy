@@ -1,6 +1,7 @@
 // Holds the Transitland API key, so the website and app can ship without one.
-// Serves only the lookups that Poppy makes, and shares recent answers between
-// users to spare the monthly quota.
+// Gives only what Poppy shows, never Transitland's own answers, so it is no use as a
+// free way into Transitland. Shares recent answers between users and limits what
+// each may spend, to spare the monthly quota.
 
 import { toRows } from '../core/departures.ts';
 import { createNearbyLoader } from '../core/nearby.ts';
@@ -10,13 +11,22 @@ export interface Env {
   TRANSITLAND_API_KEY: string;
   /** Only for tests. */
   TRANSITLAND_URL?: string;
+  /** Separated by spaces. */
+  ALLOWED_ORIGINS: string;
+  /** Requests to Transitland. See wrangler.jsonc. */
+  DAILY_REQUESTS: number;
+  VISITOR_DAILY_REQUESTS: number;
+  VISITOR_HOURLY_REQUESTS: number;
   CACHE: DurableObjectNamespace;
   LIMITER: RateLimit;
 }
 
 const TRANSITLAND = 'https://transit.land/api/v2/rest';
 const MAX_RADIUS_METERS = 25_000; // the widest search the app makes
-const MAX_NEARBY_STOPS = 4; // as many as fit in the widget
+const MAX_NEARBY_STOPS = 6; // the app shows up to 6, and the widget 4
+const HOUR_MS = 3_600_000;
+const STALE_MS = HOUR_MS / 2; // how old an answer may be when there is no newer one
+const BUSY = 'Poppy is busy. Try again later.';
 
 interface Lookup {
   /** Path and query to ask Transitland for. Also the cache key. */
@@ -31,7 +41,7 @@ interface Nearby {
 }
 
 /**
- * `/nearby?lat=&lon=` is everything the iOS widget shows, in one small answer.
+ * `/nearby?lat=&lon=` is everything the app or widget shows, in one small answer.
  * `&modes=subway,bus` limits it to those, which is faster and costs fewer requests.
  * `&modes=bus&stops=3` gives several stops, which takes a single mode.
  */
@@ -57,7 +67,7 @@ function isOnEarth({ lat, lon }: LatLon): boolean {
   return Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
 }
 
-/** Rebuilds the request from checked values, so nothing else can reach Transitland. */
+/** Rebuilds a request of the loader's from checked values. Visitors cannot make these. */
 export function parseLookup(url: URL): Lookup | undefined {
   const departures = /^\/stops\/(\d{1,15})\/departures$/.exec(url.pathname);
   if (departures) {
@@ -91,37 +101,74 @@ export function parseLookup(url: URL): Lookup | undefined {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    if (request.method === 'OPTIONS') return reply(null, 204);
-    if (request.method !== 'GET') return reply({ error: 'Method not allowed' }, 405);
-    const url = new URL(request.url);
-    const nearby = parseNearby(url);
-    const lookup = parseLookup(url);
-    if (!nearby && !lookup) return reply({ error: 'Not found' }, 404);
+    // Browsers say which website is asking. Apps do not.
+    const origin = request.headers.get('Origin');
+    if (origin !== null && !env.ALLOWED_ORIGINS.split(' ').includes(origin)) {
+      return reply({ error: 'Not allowed from this website' }, 403, null);
+    }
+    if (request.method === 'OPTIONS') return reply(null, 204, origin);
+    if (request.method !== 'GET') return reply({ error: 'Method not allowed' }, 405, origin);
+    const nearby = parseNearby(new URL(request.url));
+    if (!nearby) return reply({ error: 'Not found' }, 404, origin);
 
-    const visitor = request.headers.get('CF-Connecting-IP') ?? 'unknown';
-    const { success } = await env.LIMITER.limit({ key: visitor });
-    if (!success) return reply({ error: 'Too many requests' }, 429);
+    const address = network(request.headers.get('CF-Connecting-IP') ?? 'unknown');
+    const { success } = await env.LIMITER.limit({ key: address });
+    if (!success) return reply({ error: 'Too many requests' }, 429, origin);
 
     const cache = env.CACHE.get(env.CACHE.idFromName('shared'));
     const answer = await cache.fetch('https://cache/', {
       method: 'POST',
-      body: JSON.stringify({ nearby, lookup }),
+      body: JSON.stringify({ nearby, visitor: await disguise(address, env.TRANSITLAND_API_KEY) }),
     });
-    return reply(answer.body, answer.status);
+    return reply(answer.body, answer.status, origin);
   },
 };
+
+/** One IPv6 customer has at least a /64 of addresses, so those count as one visitor. */
+export function network(ip: string): string {
+  if (!ip.includes(':')) return ip;
+  const [start, end = ''] = ip.split('::');
+  const left = start ? start.split(':') : [];
+  const right = end ? end.split(':') : [];
+  const zeros = Array(Math.max(0, 8 - left.length - right.length)).fill('0');
+  return [...left, ...zeros, ...right].slice(0, 4).join(':');
+}
+
+/** Differs each day, and cannot be turned back into the address without the secret. */
+async function disguise(address: string, secret: string): Promise<string> {
+  const text = new TextEncoder().encode(`${secret} ${dayOf(Date.now())} ${address}`);
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', text));
+  return btoa(String.fromCharCode(...hash.slice(0, 12)));
+}
+
+function dayOf(time: number): number {
+  return Math.floor(time / (24 * HOUR_MS));
+}
 
 // Enough departures of each line to count down from for an hour without asking again.
 const NEARBY_PER_ROW = 12;
 
 interface Question {
-  nearby?: Nearby;
-  lookup?: Lookup;
+  nearby: Nearby;
+  visitor: string;
 }
 
 interface Answer {
   status: number;
   body: string;
+  fetchedAt?: number;
+}
+
+interface Saved {
+  body: string;
+  fetchedAt: number;
+}
+
+/** Requests made to Transitland today. */
+interface Spending {
+  day: number;
+  total: number;
+  visitors: Record<string, { today: number; hour: number; thisHour: number }>;
 }
 
 /**
@@ -132,6 +179,7 @@ export class TransitCache {
   private storage: DurableObjectStorage;
   private env: Env;
   private pending = new Map<string, Promise<Answer>>();
+  private spending?: Promise<Spending | undefined>;
 
   constructor(state: DurableObjectState, env: Env) {
     this.storage = state.storage;
@@ -139,20 +187,24 @@ export class TransitCache {
   }
 
   async fetch(request: Request): Promise<Response> {
-    const { nearby, lookup } = await request.json<Question>();
-    const { status, body } = nearby ? await this.nearby(nearby) : await this.answer(lookup!);
+    const { nearby, visitor } = await request.json<Question>();
+    const { status, body } = await this.nearby(nearby, visitor);
     return new Response(body, { status });
   }
 
   /** Runs here, not in the Worker, because Workers get little computing time on the free plan. */
-  private async nearby({ here, modes: wanted, stopsEach }: Nearby): Promise<Answer> {
+  private async nearby({ here, modes: wanted, stopsEach }: Nearby, visitor: string): Promise<Answer> {
+    let updatedAt = Date.now();
+    let busy = false;
     const load = createNearbyLoader({
       request: async (path, params) => {
         const lookup = parseLookup(new URL(`https://cache${path}?${new URLSearchParams(params)}`));
         if (!lookup) throw new Error('Not found');
-        const { status, body } = await this.answer(lookup);
+        const { status, body, fetchedAt } = await this.answer(lookup, visitor);
         const json = JSON.parse(body);
+        if (status === 429) busy = true;
         if (status !== 200) throw new Error(json.error);
+        if (path !== '/stops') updatedAt = Math.min(updatedAt, fetchedAt ?? updatedAt);
         return json;
       },
     });
@@ -169,28 +221,61 @@ export class TransitCache {
         })),
         error,
       }));
-      return { status: 200, body: JSON.stringify({ modes }) };
+      return { status: 200, body: JSON.stringify({ modes, updatedAt }) };
     } catch (e) {
-      return failure(502, (e as Error).message); // every mode failed
+      return failure(busy ? 429 : 502, (e as Error).message); // every mode failed
     }
   }
 
-  private async answer(lookup: Lookup): Promise<Answer> {
-    const saved = await this.storage.get<{ body: string; expires: number }>(lookup.path);
-    if (saved && saved.expires > Date.now()) {
-      return { status: 200, body: saved.body };
-    }
+  /** Falls back on an older answer when Transitland fails or too much has been spent. */
+  private async answer(lookup: Lookup, visitor: string): Promise<Answer> {
+    const spending = await this.loadSpending();
+    const saved = await this.storage.get<Saved>(lookup.path);
+    const age = Date.now() - (saved?.fetchedAt ?? NaN);
+    if (saved && age < lookup.cacheSeconds * 1000) return { status: 200, ...saved };
 
     // People asking for the same thing at the same moment share one request.
     let answer = this.pending.get(lookup.path);
     if (!answer) {
+      if (!this.spend(spending, visitor)) {
+        return saved && age < STALE_MS ? { status: 200, ...saved } : failure(429, BUSY);
+      }
       answer = this.load(lookup).finally(() => this.pending.delete(lookup.path));
       this.pending.set(lookup.path, answer);
     }
-    return answer;
+    const result = await answer;
+    return result.status !== 200 && saved && age < STALE_MS ? { status: 200, ...saved } : result;
   }
 
-  private async load({ path, cacheSeconds }: Lookup): Promise<Answer> {
+  private async loadSpending(): Promise<Spending> {
+    this.spending ??= this.storage.get<Spending>(SPENDING);
+    const spending = await this.spending;
+    const day = dayOf(Date.now());
+    if (spending?.day === day) return spending;
+    const fresh: Spending = { day, total: 0, visitors: {} };
+    this.spending = Promise.resolve(fresh);
+    return fresh;
+  }
+
+  /** Counts one request to Transitland, or returns false if that would be too many. */
+  private spend(spending: Spending, visitor: string): boolean {
+    const hour = Math.floor(Date.now() / HOUR_MS);
+    const theirs = spending.visitors[visitor] ?? { today: 0, hour, thisHour: 0 };
+    if (theirs.hour !== hour) Object.assign(theirs, { hour, thisHour: 0 });
+    if (
+      spending.total >= this.env.DAILY_REQUESTS ||
+      theirs.today >= this.env.VISITOR_DAILY_REQUESTS ||
+      theirs.thisHour >= this.env.VISITOR_HOURLY_REQUESTS
+    ) return false;
+    spending.total++;
+    theirs.today++;
+    theirs.thisHour++;
+    spending.visitors[visitor] = theirs;
+    this.storage.put(SPENDING, spending).catch((e) => console.error('Could not save spending', e));
+    return true;
+  }
+
+  private async load({ path }: Lookup): Promise<Answer> {
     let response: Response;
     let body: string;
     try {
@@ -202,40 +287,64 @@ export class TransitCache {
     } catch {
       return failure(502, 'Transitland did not answer');
     }
-    if (response.status === 429) return failure(429, 'Transitland quota reached');
+    if (response.status === 429) {
+      console.error('Transitland quota reached');
+      return failure(429, BUSY);
+    }
     if (!response.ok) {
       console.error(`Transitland returned ${response.status}`);
       return failure(502, 'Transitland returned an error');
     }
+    const fetchedAt = Date.now();
     try {
-      await this.storage.put(path, { body, expires: Date.now() + cacheSeconds * 1000 });
+      await this.storage.put(path, { body, fetchedAt });
       if ((await this.storage.getAlarm()) === null) {
-        await this.storage.setAlarm(Date.now() + 3_600_000);
+        await this.storage.setAlarm(Date.now() + HOUR_MS);
       }
     } catch (e) {
       console.error('Could not cache', e); // e.g. too large; the answer is still good
     }
-    return { status: 200, body };
+    return { status: 200, body, fetchedAt };
   }
 
-  /** Empties the cache an hour after its first entry. Nothing in it lives longer anyway. */
+  /** Runs hourly while anything is stored. Deletes old answers, and spending of past days. */
   async alarm(): Promise<void> {
-    await this.storage.deleteAll();
+    let after: string | undefined;
+    let left = false;
+    while (true) {
+      // A few at a time, because answers can be large.
+      const batch = await this.storage.list<Saved | Spending>({ startAfter: after, limit: 20 });
+      if (batch.size === 0) break;
+      for (const [key, value] of batch) {
+        after = key;
+        const keep = 'day' in value
+          ? value.day === dayOf(Date.now())
+          : Date.now() - value.fetchedAt < HOUR_MS;
+        if (keep) left = true;
+        else await this.storage.delete(key);
+      }
+    }
+    if (left) await this.storage.setAlarm(Date.now() + HOUR_MS);
   }
 }
+
+const SPENDING = 'spending'; // cached answers have keys that start with a slash
 
 function failure(status: number, error: string): Answer {
   return { status, body: JSON.stringify({ error }) };
 }
 
-function reply(body: BodyInit | object | null, status: number): Response {
+function reply(body: BodyInit | object | null, status: number, origin: string | null): Response {
   const isJson = body !== null && Object.getPrototypeOf(body) === Object.prototype;
   return new Response(isJson ? JSON.stringify(body) : (body as BodyInit | null), {
     status,
     headers: {
       'Content-Type': 'application/json',
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET',
+      Vary: 'Origin',
+      ...(origin !== null && {
+        'Access-Control-Allow-Origin': origin,
+        'Access-Control-Allow-Methods': 'GET',
+      }),
     },
   });
 }

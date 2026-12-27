@@ -26,9 +26,9 @@ Tap a kind of transit at the top to see only its nearest stops, and tap it again
 
 If you do not share your location, you can enter an address instead. To change it later, tap the info icon at the bottom. [Photon](https://photon.komoot.io), a free public service, looks it up.
 
-A refresh uses about 7 requests, or 12 when you have moved. It refreshes when opened and every 2 minutes while on screen. The free plan allows 10,000 a month.
+With your own key, a refresh uses about 7 requests, or 12 when you have moved. It refreshes when opened and every 2 minutes while on screen. The free plan allows 10,000 a month.
 
-**Do not build a key into a published app or website,** because anyone could extract it. To spare people from getting their own, deploy the server in `worker/`, which holds the key and shares recent answers between users. They all share your monthly quota.
+**Do not build a key into a published app or website,** because anyone could extract it. To spare people from getting their own, deploy the server in `worker/`, which holds the key and shares recent answers between users. They all share your monthly quota, which the server spreads over the month (see Limits).
 
 ### iOS widget
 
@@ -87,7 +87,11 @@ Every push runs the checks. When they pass on `main`, `.github/workflows/ci.yml`
 1. Create a free [Cloudflare account](https://dash.cloudflare.com/sign-up) and open Workers & Pages once, to choose your `workers.dev` name.
 2. Create an [API token](https://dash.cloudflare.com/profile/api-tokens) from the "Edit Cloudflare Workers" template.
 3. Add three repository secrets (Settings > Secrets and variables > Actions): `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (shown under Workers & Pages) and `TRANSITLAND_API_KEY`.
-4. Run the CI workflow on `main`, then put the server's address in `src/config.ts`. In a fork, use your own server's address there, or leave it empty.
+4. Run the CI workflow on `main`, then put the server's address in `src/config.ts` and your website's in `ALLOWED_ORIGINS` in `worker/wrangler.jsonc`. In a fork, use your own server's address there, or leave it empty.
+
+#### Limits
+
+The server is not a way into Transitland: it only answers `/nearby`, with the next departures around one place. Other websites cannot use it, though scripts can ignore that. It also limits requests to Transitland, in `worker/wrangler.jsonc`: 320 a day in all, 160 a day and 80 an hour for each visitor. Shared answers are free. Past a limit it gives answers up to 30 minutes old, and then says it is busy. If you upgrade your Transitland plan, raise these.
 
 **Website**, to GitHub Pages. To set up, go to the repository's Settings > Pages and set Source to "GitHub Actions". You can add a custom domain on the same page, then run the workflow again so that links use it.
 

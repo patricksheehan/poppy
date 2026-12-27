@@ -43,7 +43,7 @@ struct Provider: AppIntentTimelineProvider {
         let settings = Settings.load()
         do {
             let nearby = try await fetch(modes, stopsEach: choice.selected == nil ? 1 : Self.stops(in: context.family), settings)
-            let saved = Saved(nearby: nearby, date: .now, place: settings.place, modes: modes)
+            let saved = Saved(nearby: nearby, date: nearby.updated, place: settings.place, modes: modes)
             saved.store()
             return timeline(saved, choice, refreshAfter: Self.refreshMinutes)
         } catch {

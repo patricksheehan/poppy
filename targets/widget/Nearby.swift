@@ -25,6 +25,11 @@ enum Mode: String, Codable, CaseIterable {
 /// The server's answer to `/nearby` (see worker/index.ts). Its order is the order shown.
 struct Nearby: Codable {
     var modes: [NearbyMode]
+    /// When the times were fetched, in Unix milliseconds. The server gives older ones when it is busy.
+    var updatedAt: Double?
+
+    /// The server's clock may be ahead of this one.
+    var updated: Date { updatedAt.map { min(.now, Date(timeIntervalSince1970: $0 / 1000)) } ?? .now }
 
     /// Drops departed vehicles, then the lines and stops left with none. Soonest line first.
     func upcoming(at date: Date) -> [NearbyMode] {

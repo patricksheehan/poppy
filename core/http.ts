@@ -1,12 +1,21 @@
 const TIMEOUT_MS = 15_000;
 
+export class HttpError extends Error {
+  status: number;
+
+  constructor(host: string, status: number) {
+    super(`${host} ${explain(status)}`);
+    this.status = status;
+  }
+}
+
 /** GETs JSON. Errors name the host only, because some URLs carry API keys. */
 export async function getJson(url: URL, headers: Record<string, string> = {}): Promise<any> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
     const res = await fetch(url.toString(), { headers, signal: controller.signal });
-    if (!res.ok) throw new Error(`${url.hostname} ${explain(res.status)}`);
+    if (!res.ok) throw new HttpError(url.hostname, res.status);
     // 511.org prefixes its JSON with a byte order mark, which JSON.parse rejects.
     const text = (await res.text()).replace(/^\uFEFF/, '');
     try {

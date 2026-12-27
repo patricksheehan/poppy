@@ -2,8 +2,9 @@ import * as Location from 'expo-location';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import type { Place } from '../core/geocode.ts';
-import type { Mode } from '../core/types.ts';
 import { createNearbyLoader, type NearbyMode } from '../core/nearby.ts';
+import { loadFromServer } from '../core/server.ts';
+import type { Mode } from '../core/types.ts';
 import { SERVER_URL } from './config';
 import { demoNearby } from './demo';
 
@@ -52,7 +53,7 @@ type Source = (
   modes: Mode[],
   stopsEach: number,
   isCurrent: () => boolean,
-) => Promise<NearbyMode[] | undefined>;
+) => Promise<{ nearby: NearbyMode[]; updatedAt: number } | undefined>;
 
 interface Loaded {
   source: Source;
@@ -81,18 +82,20 @@ export function useNearby(
   stopsEach: number,
 ) {
   const source = useMemo((): Source => {
-    if (demo) return async (wanted, count) => demoNearby(wanted, count);
-    const loadNearby = createNearbyLoader(SERVER_URL ? { url: SERVER_URL } : { apiKey });
+    if (demo) return async (wanted, count) => ({ nearby: demoNearby(wanted, count), updatedAt: Date.now() });
+    const loadNearby = createNearbyLoader({ apiKey });
     return async (wanted, count, isCurrent) => {
       const here = place ?? (await locate().catch(explainLocation));
-      return isCurrent() ? loadNearby(here, wanted, count) : undefined; // spare the requests if replaced
+      if (!isCurrent()) return undefined; // spare the requests if replaced
+      if (SERVER_URL) return loadFromServer(SERVER_URL, here, wanted, count);
+      return { nearby: await loadNearby(here, wanted, count), updatedAt: Date.now() };
     };
   }, [apiKey, demo, place]);
   const wantedKey = `${modes.join()} ${stopsEach}`;
   const load = useCallback(
     async (isCurrent: () => boolean): Promise<Loaded | undefined> => {
-      const nearby = await source(modes, stopsEach, isCurrent);
-      return nearby && { source, modes, stopsEach, nearby, updatedAt: Date.now() };
+      const answer = await source(modes, stopsEach, isCurrent);
+      return answer && { source, modes, stopsEach, ...answer };
     },
     [source, wantedKey], // `modes` may be a new array with the same modes
   );

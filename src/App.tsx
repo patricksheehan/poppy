@@ -40,7 +40,8 @@ const MODE_LABELS: Record<Mode, string> = {
 
 // For the selected mode. Each stop costs about 2 requests, so they load a few at a time.
 const STOPS_AT_A_TIME = 3;
-const MAX_STOPS = 12;
+const MAX_STOPS = 6; // the most that the server gives
+const OLD_MS = 5 * 60_000;
 
 export default function App() {
   const [fontsReady, fontError] = useFonts({
@@ -137,6 +138,9 @@ function Departures(props: DeparturesProps) {
         }
       >
         {error && <Text style={[text, styles.error]}>{error}</Text>}
+        {!demo && nearby && updatedAt !== undefined && now - updatedAt >= OLD_MS && (
+          <Text style={[text, styles.error]}>These times are from {ago(now - updatedAt)}</Text>
+        )}
         {showForm && <AddressForm onChoose={changePlace} />}
         {!nearby && !error && !showForm && <ActivityIndicator color={colors.orange} style={styles.spinner} />}
         {nearby?.map((n) => (

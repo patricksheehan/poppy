@@ -1,23 +1,31 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
-import worker, { parseLookup, TransitCache, type Env } from './index.ts';
+import worker, { network, parseLookup, TransitCache, type Env } from './index.ts';
 
 const realFetch = globalThis.fetch;
-afterEach(() => { globalThis.fetch = realFetch; });
+const realNow = Date.now;
+afterEach(() => { globalThis.fetch = realFetch; Date.now = realNow; });
 
 const STOPS = '/stops?lat=37.76912&lon=-122.43361&radius=400&served_by_route_types=3,11';
 const parse = (path: string) => parseLookup(new URL(path, 'https://poppy.example'));
 
 /** The worker with an in-memory stand-in for Cloudflare's storage. */
-function setUp(allowed = true) {
+function setUp(allowed = true, limits = {}) {
   const stored = new Map<string, any>();
   const storage = {
     get: async (k: string) => stored.get(k),
     put: async (k: string, v: any) => void stored.set(k, v),
+    delete: async (k: string) => stored.delete(k),
+    list: async ({ startAfter = '', limit = Infinity }) =>
+      new Map([...stored].sort(([a], [b]) => (a < b ? -1 : 1)).filter(([k]) => k > startAfter).slice(0, limit)),
     getAlarm: async () => null,
     setAlarm: async () => {},
   };
-  const env = { TRANSITLAND_API_KEY: 'secret', LIMITER: { limit: async () => ({ success: allowed }) } } as unknown as Env;
+  const env = {
+    TRANSITLAND_API_KEY: 'secret', ALLOWED_ORIGINS: 'https://site.example http://localhost:8081',
+    DAILY_REQUESTS: 1000, VISITOR_DAILY_REQUESTS: 1000, VISITOR_HOURLY_REQUESTS: 1000, ...limits,
+    LIMITER: { limit: async () => ({ success: allowed }) },
+  } as unknown as Env;
   const cache = new TransitCache({ storage } as any, env);
   env.CACHE = {
     idFromName: () => 'id',
@@ -25,7 +33,7 @@ function setUp(allowed = true) {
   } as any;
   const get = (path: string, init?: RequestInit) =>
     worker.fetch(new Request(`https://poppy.example${path}`, init as any) as any, env);
-  return { get, stored };
+  return { get, stored, cache };
 }
 
 test('only the lookups Poppy makes are allowed', () => {
@@ -47,23 +55,128 @@ test('locations are rounded and unknown parameters are dropped', () => {
   assert.match(parse(`${STOPS}&include_routes=true`)!.path, /&include_routes=true$/);
 });
 
-test('the key goes to Transitland and never to the visitor; answers are shared', async () => {
-  const calls: any[] = [];
-  globalThis.fetch = (async (url: any, init: any) => {
-    calls.push({ url: String(url), key: init.headers.apikey });
-    return Response.json({ stops: [] });
+const BUS = '/nearby?lat=37.7648&lon=-122.4214&modes=bus';
+const HOUR = 3_600_000;
+
+/** One bus stop with one departure, 90 minutes from now. */
+function fakeTransitland() {
+  const calls: { url: URL; key: string }[] = [];
+  const time = new Date(Date.now() + 1.5 * HOUR).toISOString();
+  globalThis.fetch = (async (input: any, init: any) => {
+    const url = new URL(String(input));
+    calls.push({ url, key: init.headers.apikey });
+    return Response.json(url.pathname.endsWith('/departures')
+      ? { stops: [{ departures: [{ departure: { estimated_utc: time }, trip: { trip_id: 'a', trip_headsign: 'Downtown', route: { route_short_name: 'X', route_type: 3 } } }] }] }
+      : { stops: [{ id: 1, stop_name: 'A & B', geometry: { coordinates: [-122.42, 37.765] } }] });
   }) as any;
+  return calls;
+}
+
+const from = (ip: string) => ({ headers: { 'CF-Connecting-IP': ip } });
+
+test('the key goes to Transitland and never to the visitor; answers are shared', async () => {
+  const calls = fakeTransitland();
   const { get } = setUp();
-  const [a, b] = await Promise.all([get(STOPS), get(STOPS)]); // at the same moment
-  const c = await get(STOPS); // and later
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].key, 'secret');
-  assert.ok(calls[0].url.startsWith('https://transit.land/api/v2/rest/stops?'));
+  const [a, b] = await Promise.all([get(BUS), get(BUS)]); // at the same moment
+  const c = await get(BUS); // and later
+  assert.equal(calls.length, 2); // the stop, and its departures
+  assert.ok(calls.every(({ url, key }) => key === 'secret' && url.href.startsWith('https://transit.land/api/v2/rest/stops')));
   for (const r of [a, b, c]) {
     assert.equal(r.status, 200);
-    assert.equal(r.headers.get('Access-Control-Allow-Origin'), '*');
-    assert.equal(await r.text(), '{"stops":[]}');
+    assert.doesNotMatch(await r.text(), /secret/);
   }
+});
+
+test("Transitland's own answers are not given out", async () => {
+  const calls = fakeTransitland();
+  const { get } = setUp();
+  assert.equal((await get(STOPS)).status, 404);
+  assert.equal((await get('/stops/1/departures')).status, 404);
+  assert.equal(calls.length, 0);
+});
+
+test('only the allowed websites may ask', async () => {
+  const calls = fakeTransitland();
+  const { get } = setUp();
+  const bad = await get(BUS, { headers: { Origin: 'https://other.example' } });
+  assert.equal(bad.status, 403);
+  assert.equal(bad.headers.get('Access-Control-Allow-Origin'), null);
+  assert.equal((await get(BUS, { headers: { Origin: 'null' } })).status, 403);
+  assert.equal(calls.length, 0);
+  const good = await get(BUS, { headers: { Origin: 'https://site.example' } });
+  assert.equal(good.status, 200);
+  assert.equal(good.headers.get('Access-Control-Allow-Origin'), 'https://site.example');
+  assert.equal((await get(BUS)).status, 200); // the app and the widget
+});
+
+test('a visitor who has spent their share gets older answers, then none; others carry on', async () => {
+  const calls = fakeTransitland();
+  const start = realNow();
+  Date.now = () => start;
+  const { get, stored } = setUp(true, { VISITOR_HOURLY_REQUESTS: 2 });
+  const first = await (await get(BUS, from('1.1.1.1'))).json() as any;
+  assert.equal(first.updatedAt, start);
+  assert.equal((await get('/nearby?lat=10&lon=10&modes=bus', from('1.1.1.1'))).status, 429);
+  assert.equal(calls.length, 2);
+
+  Date.now = () => start + 10 * 60_000;
+  const older = await get(BUS, from('1.1.1.1'));
+  assert.equal(older.status, 200);
+  assert.equal((await older.json() as any).updatedAt, start);
+  assert.equal(calls.length, 2);
+
+  assert.equal((await (await get(BUS, from('2.2.2.2'))).json() as any).updatedAt, start + 10 * 60_000);
+  assert.equal(calls.length, 3);
+  assert.doesNotMatch(JSON.stringify([...stored]), /1\.1\.1\.1/);
+});
+
+test('an older answer is dropped after half an hour', async () => {
+  fakeTransitland();
+  const start = Math.floor(realNow() / (24 * HOUR)) * 24 * HOUR;
+  Date.now = () => start;
+  const { get } = setUp(true, { DAILY_REQUESTS: 2 });
+  assert.equal((await get(BUS)).status, 200);
+  Date.now = () => start + 29 * 60_000;
+  assert.equal((await get(BUS)).status, 200);
+  Date.now = () => start + 31 * 60_000;
+  assert.equal((await get(BUS)).status, 429);
+  Date.now = () => start + 24 * HOUR; // a new day
+  assert.equal((await get(BUS)).status, 200);
+});
+
+test('the daily total covers everyone, and survives a restart', async () => {
+  const calls = fakeTransitland();
+  const { get, stored } = setUp(true, { DAILY_REQUESTS: 3 });
+  await get(BUS, from('1.1.1.1'));
+  assert.equal(stored.get('spending').total, 2);
+  const again = setUp(true, { DAILY_REQUESTS: 3 });
+  again.stored.set('spending', structuredClone(stored.get('spending')));
+  assert.equal((await again.get(BUS, from('2.2.2.2'))).status, 429); // one left, and it needs two
+  assert.equal(calls.length, 3);
+});
+
+test('old answers and past spending are deleted', async () => {
+  fakeTransitland();
+  const start = Math.floor(realNow() / (24 * HOUR)) * 24 * HOUR;
+  Date.now = () => start;
+  const { get, stored, cache } = setUp();
+  await get(BUS);
+  stored.set('/from-an-earlier-version', { body: '', expires: start + HOUR });
+  await cache.alarm();
+  assert.equal(stored.size, 3);
+  Date.now = () => start + HOUR;
+  await cache.alarm();
+  assert.deepEqual([...stored.keys()], ['spending']);
+  Date.now = () => start + 24 * HOUR;
+  await cache.alarm();
+  assert.equal(stored.size, 0);
+});
+
+test('an IPv6 customer is one visitor', () => {
+  assert.equal(network('1.2.3.4'), '1.2.3.4');
+  assert.equal(network('2001:db8:1:2:3:4:5:6'), '2001:db8:1:2');
+  assert.equal(network('2001:db8::1'), '2001:db8:0:0');
+  assert.equal(network('::1'), '0:0:0:0');
 });
 
 test('nearby answers with every mode in order, ready to show', async () => {
@@ -97,40 +210,52 @@ test('nearby answers with every mode in order, ready to show', async () => {
   assert.deepEqual(some.modes.map((m: any) => m.mode), ['subway', 'bus']); // in the usual order
   assert.equal((await get('/nearby?lat=37.7648&lon=-122.4214&modes=boat')).status, 404);
 
-  assert.equal((await get('/nearby?lat=37.7648&lon=-122.4214&modes=bus&stops=4')).status, 200);
-  for (const bad of ['stops=2', 'modes=bus,subway&stops=2', 'modes=bus&stops=5', 'modes=bus&stops=0', 'modes=bus&stops=1.5']) {
+  assert.equal((await get('/nearby?lat=37.7648&lon=-122.4214&modes=bus&stops=6')).status, 200);
+  for (const bad of ['stops=2', 'modes=bus,subway&stops=2', 'modes=bus&stops=7', 'modes=bus&stops=0', 'modes=bus&stops=1.5']) {
     assert.equal((await get(`/nearby?lat=37.7648&lon=-122.4214&${bad}`)).status, 404, bad);
   }
 
   assert.equal((await get('/nearby?lat=91&lon=0')).status, 404);
   assert.equal((await get('/nearby')).status, 404);
   globalThis.fetch = (async () => new Response('', { status: 429 })) as any;
-  assert.equal((await setUp().get('/nearby?lat=37.7648&lon=-122.4214')).status, 502);
+  assert.equal((await setUp().get('/nearby?lat=37.7648&lon=-122.4214')).status, 429);
 });
 
 test('expired answers are fetched again', async () => {
-  let calls = 0;
-  globalThis.fetch = (async () => { calls++; return Response.json({}); }) as any;
-  const { get, stored } = setUp();
-  await get(STOPS);
-  for (const entry of stored.values()) entry.expires = 0;
-  await get(STOPS);
-  assert.equal(calls, 2);
+  const calls = fakeTransitland();
+  const start = realNow();
+  Date.now = () => start;
+  const { get } = setUp();
+  await get(BUS);
+  Date.now = () => start + 46_000;
+  await get(BUS);
+  assert.equal(calls.length, 3); // the departures again, but not the stop
 });
 
 test('failures are reported without details, and not kept', async () => {
   const { get, stored } = setUp();
   globalThis.fetch = (async () => new Response('bad key: secret', { status: 401 })) as any;
-  const rejected = await get(STOPS);
+  const rejected = await get(BUS);
   assert.equal(rejected.status, 502);
   assert.doesNotMatch(await rejected.text(), /secret/);
   globalThis.fetch = (async () => new Response('', { status: 429 })) as any;
-  assert.equal((await get(STOPS)).status, 429);
+  assert.equal((await get(BUS)).status, 429);
   globalThis.fetch = (async () => { throw new Error('offline'); }) as any;
-  assert.equal((await get(STOPS)).status, 502);
-  assert.equal(stored.size, 0);
+  assert.equal((await get(BUS)).status, 502);
+  assert.deepEqual([...stored.keys()], ['spending']);
+});
+
+test('when Transitland fails, an older answer will do', async () => {
+  fakeTransitland();
+  const start = realNow();
+  Date.now = () => start;
+  const { get } = setUp();
+  await get(BUS);
+  Date.now = () => start + 60_000;
+  globalThis.fetch = (async () => new Response('', { status: 500 })) as any;
+  assert.equal((await (await get(BUS)).json() as any).updatedAt, start);
 });
 
 test('visitors over the limit are turned away', async () => {
-  assert.equal((await setUp(false).get(STOPS)).status, 429);
+  assert.equal((await setUp(false).get(BUS)).status, 429);
 });

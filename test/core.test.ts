@@ -6,6 +6,7 @@ import { minutesUntil, toRows } from '../core/departures.ts';
 import { fetch511Departures } from '../core/fiveEleven.ts';
 import { findPlaces, parsePlaces } from '../core/geocode.ts';
 import { createNearbyLoader } from '../core/nearby.ts';
+import { loadFromServer } from '../core/server.ts';
 import { modeOf, parseTransitlandDepartures, groupStops, placeKey } from '../core/transitland.ts';
 import type { Departure, Mode } from '../core/types.ts';
 
@@ -214,15 +215,30 @@ test('Muni names apply whatever the capitals, and only to the Bay Area feed', ()
   assert.equal(nameOf('Sunset Tunnel East Portal', { feed_version: { feed: { onestop_id: 'f-other' } } }), 'Sunset Tunnel East Portal');
 });
 
-test('with a server address, requests go there without a key', async () => {
+test("the server's answer has the same shape as the loader's", async () => {
   const seen: string[] = [];
   globalThis.fetch = async (input, init) => {
     seen.push(String(input));
     assert.deepEqual(init?.headers, {});
-    return Response.json({ stops: [] });
+    return Response.json({ updatedAt: 5, modes: [
+      { mode: 'bus', stop: { name: 'A & B', distanceMeters: 90 }, rows: [
+        { route: '14', destination: 'Daly City', color: '#005B95', departures: [{ time: 1, realtime: true }, { time: 2, realtime: false }] },
+      ] },
+      { mode: 'train', rows: [], error: 'Oops' },
+    ] });
   };
-  await createNearbyLoader({ url: 'https://poppy.example' })(HERE);
-  assert.ok(seen.length > 0 && seen.every((u) => u.startsWith('https://poppy.example/stops?')));
+  const { nearby, updatedAt } = await loadFromServer('https://poppy.example', { lat: 37.764812, lon: -122.421412 }, ['train', 'bus'], 1);
+  assert.deepEqual(seen, ['https://poppy.example/nearby?lat=37.7648&lon=-122.4214&modes=train%2Cbus&stops=1']);
+  assert.equal(updatedAt, 5);
+  assert.equal(nearby[0].stop?.name, 'A & B');
+  assert.deepEqual(nearby[0].departures.map((d) => [d.mode, d.route, d.destination, d.color, d.time, d.realtime]), [
+    ['bus', '14', 'Daly City', '#005B95', 1, true],
+    ['bus', '14', 'Daly City', '#005B95', 2, false],
+  ]);
+  assert.deepEqual(nearby[1], { mode: 'train', stop: undefined, departures: [], error: 'Oops' });
+
+  globalThis.fetch = async () => new Response('{}', { status: 429 });
+  await assert.rejects(loadFromServer('https://poppy.example', HERE, ['bus'], 1), /busy/);
 });
 
 test('addresses: labels are readable and duplicates are dropped', () => {
