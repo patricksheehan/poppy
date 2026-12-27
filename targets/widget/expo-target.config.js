@@ -8,7 +8,8 @@ module.exports = (config) => ({
   frameworks: ['SwiftUI', 'WidgetKit', 'AppIntents', 'CoreLocation'],
   colors: { $widgetBackground: config.backgroundColor, $accent: '#FA8205' },
   entitlements: {
-    'com.apple.security.application-groups':
-      config.ios.entitlements['com.apple.security.application-groups'],
+    // To read what the app shares. Not an App Group, because Expo can only register
+    // those during a build that someone starts by hand and signs in to Apple for.
+    'keychain-access-groups': config.ios.entitlements['keychain-access-groups'],
   },
 });

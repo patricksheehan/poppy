@@ -14,8 +14,8 @@
       },
       "appleTeamId": "9ZW3R444U6",
       "entitlements": {
-        "com.apple.security.application-groups": [
-          "group.pjsheehan.Poppy"
+        "keychain-access-groups": [
+          "9ZW3R444U6.pjsheehan.Poppy.shared"
         ]
       }
     },
