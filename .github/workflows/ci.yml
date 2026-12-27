@@ -22,7 +22,7 @@ jobs:
       - run: npm run typecheck --prefix worker
       - run: npm test
 
-  # Expo's builds are limited, so catch Swift mistakes in the iOS widget here.
+  # Catches Swift mistakes in the iOS widget before the much slower iOS build.
   widget:
     runs-on: macos-latest
     steps:
@@ -101,7 +101,9 @@ jobs:
   ios:
     needs: [check, widget]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
+    # Free for public repositories, unlike builds on Expo's servers.
+    runs-on: macos-latest
+    timeout-minutes: 90
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
       # Lets Expo use its stored App Store Connect key to sign new parts, such as the widget.
@@ -109,7 +111,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
-      # Builds are limited on Expo's free plan, so skip changes that do not affect the app.
+      # Builds are slow, so skip changes that do not affect the app.
       - id: plan
         env:
           BEFORE: ${{ github.event.before }}
@@ -128,6 +130,8 @@ jobs:
         with: { node-version: 22, cache: npm }
       - if: steps.plan.outputs.build == 'yes'
         run: npm ci
-      # Expo builds, signs and uploads on its own servers; follow it at expo.dev.
+      # Builds on this machine. Expo supplies the signing certificate and the build number.
       - if: steps.plan.outputs.build == 'yes'
-        run: npx --yes eas-cli@28 build --platform ios --profile production --auto-submit --non-interactive --no-wait
+        run: npx --yes eas-cli@28 build --platform ios --profile production --local --non-interactive --output "$RUNNER_TEMP/poppy.ipa"
+      - if: steps.plan.outputs.build == 'yes'
+        run: npx --yes eas-cli@28 submit --platform ios --profile production --path "$RUNNER_TEMP/poppy.ipa" --non-interactive

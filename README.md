@@ -89,7 +89,7 @@ Every push runs the checks. When they pass on `main`, `.github/workflows/ci.yml`
 
 **Website**, to GitHub Pages. To set up, go to the repository's Settings > Pages and set Source to "GitHub Actions". You can add a custom domain on the same page, then run the workflow again so that links use it.
 
-**iOS app**, to TestFlight, when the app itself changed. Expo's servers build and sign it. To set up, once, on your own computer:
+**iOS app**, to TestFlight, when the app itself changed. GitHub builds it, which is free for public repositories. Expo stores the signing certificate and passes the build to Apple. To set up, once, on your own computer:
 
 1. Create a free [Expo account](https://expo.dev/signup). You also need a paid Apple Developer account.
 2. Run `npx eas-cli login`, then `npx eas-cli init`. This adds a project ID to `app.json`.
