@@ -22,7 +22,7 @@ Unless it has a server to use (see Deployment), the app asks for a free [Transit
 
 Transitland covers agencies worldwide, so this is not limited to the Bay Area.
 
-If you do not share your location, you can enter an address instead. [Photon](https://photon.komoot.io), a free public service, looks it up.
+If you do not share your location, you can enter an address instead. To change it later, tap the info icon at the bottom. [Photon](https://photon.komoot.io), a free public service, looks it up.
 
 A refresh uses about 7 requests, or 12 when you have moved. It refreshes when opened and every 2 minutes while on screen. The free plan allows 10,000 a month.
 
