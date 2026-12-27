@@ -16,15 +16,6 @@ export function demoNearby(): NearbyMode[] {
   });
   return [
     {
-      mode: 'bus',
-      stop: stop('bus', 'Mission St & 16th St', 110),
-      departures: [
-        ...line('bus', '14', 'Daly City BART', '#005B95', [2, 11, 19]),
-        ...line('bus', '14', 'Ferry Plaza', '#005B95', [5, 13, 24]),
-        ...line('bus', '22', 'Marina District', '#005B95', [8, 21, 33], false),
-      ],
-    },
-    {
       mode: 'lightRail',
       stop: stop('lightRail', 'Church St & 16th St', 1_050),
       departures: [
@@ -33,12 +24,29 @@ export function demoNearby(): NearbyMode[] {
       ],
     },
     {
-      mode: 'train',
-      stop: stop('train', '16th Street / Mission', 60),
+      mode: 'subway',
+      stop: stop('subway', '16th Street / Mission', 60),
       departures: [
-        ...line('train', '', 'Antioch', '#FFFF33', [6, 26, 46]),
-        ...line('train', '', 'Berryessa/North San Jose', '#339933', [1, 21, 41]),
-        ...line('train', '', 'Millbrae', '#FF0000', [3, 23, 43]),
+        ...line('subway', '', 'Antioch', '#FFFF33', [6, 26, 46]),
+        ...line('subway', '', 'Berryessa/North San Jose', '#339933', [1, 21, 41]),
+        ...line('subway', '', 'Millbrae', '#FF0000', [3, 23, 43]),
+      ],
+    },
+    {
+      mode: 'train',
+      stop: stop('train', 'Caltrain 22nd Street', 2_600),
+      departures: [
+        ...line('train', 'Local', 'San Jose Diridon', '#E31837', [12, 42, 72]),
+        ...line('train', 'Local', 'San Francisco', '#E31837', [17, 47, 77]),
+      ],
+    },
+    {
+      mode: 'bus',
+      stop: stop('bus', 'Mission St & 16th St', 110),
+      departures: [
+        ...line('bus', '14', 'Daly City BART', '#005B95', [2, 11, 19]),
+        ...line('bus', '14', 'Ferry Plaza', '#005B95', [5, 13, 24]),
+        ...line('bus', '22', 'Marina District', '#005B95', [8, 21, 33], false),
       ],
     },
   ];

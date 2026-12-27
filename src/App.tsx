@@ -24,11 +24,13 @@ import { colors, text } from './theme';
 import { useApiKey } from './useApiKey';
 import { useNearby } from './useNearby';
 import { usePlace } from './usePlace';
+import { useWidget } from './widget';
 
 const MODE_INFO = {
-  bus: { label: 'Bus', icon: 'bus' },
   lightRail: { label: 'Light rail', icon: 'tram' },
+  subway: { label: 'Subway', icon: 'subway-variant' },
   train: { label: 'Train', icon: 'train' },
+  bus: { label: 'Bus', icon: 'bus' },
 } as const satisfies Record<Mode, { label: string; icon: string }>;
 
 export default function App() {
@@ -37,6 +39,7 @@ export default function App() {
   });
   const { apiKey, saveApiKey } = useApiKey();
   const { place, savePlace } = usePlace();
+  useWidget(place);
   const [demo, setDemo] = useState(process.env.EXPO_PUBLIC_DEMO === '1');
   const ready =
     (fontsReady || fontError) &&

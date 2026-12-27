@@ -29,9 +29,9 @@ const rawDeparture = (trip: string, type: number, extra: any = {}) => ({
   },
 });
 
-test('route types map to the three modes', () => {
-  assert.deepEqual([0, 1, 2, 3, 5, 11, 700, 900].map(modeOf),
-    ['lightRail', 'train', 'train', 'bus', 'lightRail', 'bus', 'bus', 'lightRail']);
+test('route types map to the four modes', () => {
+  assert.deepEqual([0, 1, 2, 3, 5, 11, 401, 700, 900].map(modeOf),
+    ['lightRail', 'subway', 'train', 'bus', 'lightRail', 'bus', 'subway', 'bus', 'lightRail']);
   assert.equal(modeOf(4), undefined); // ferry
 });
 
@@ -141,16 +141,19 @@ test('nearby: one mode failing leaves the others, and stops are remembered', asy
     searches++;
     const types = url.searchParams.get('served_by_route_types')!.split(',');
     if (types.includes('0')) return new Response('', { status: 500 });
+    if (types.includes('2')) return Response.json({ stops: [] });
     return Response.json({ stops: [rawStop(types.includes('3') ? 1 : 2, 'A & B', 37.765, -122.42)] });
   };
   const load = createNearbyLoader({ apiKey: 'key' });
-  const [bus, lightRail, train] = await load(HERE);
+  const results = await load(HERE);
+  assert.deepEqual(results.map((r) => r.mode), ['lightRail', 'subway', 'train', 'bus']); // as shown
+  const [lightRail, subway, , bus] = results;
   assert.equal(bus.departures.length, 1);
   assert.match(lightRail.error!, /500/);
-  assert.equal(train.departures[0].mode, 'train');
-  assert.equal(searches, 3);
+  assert.equal(subway.departures[0].mode, 'subway');
+  assert.equal(searches, 5); // a second, wider one for trains
   await load(HERE);
-  assert.equal(searches, 4); // only the failed mode searches again
+  assert.equal(searches, 8); // only the modes without departures search again
 });
 
 test('nearby: an idle stop is skipped for the next one with departures', async () => {
@@ -161,7 +164,7 @@ test('nearby: an idle stop is skipped for the next one with departures', async (
     }
     return Response.json({ stops: [rawStop(1, 'A & B', 37.7648, -122.4214), rawStop(2, 'A & C', 37.7655, -122.4214)] });
   };
-  const [bus, lightRail] = await createNearbyLoader({ apiKey: 'key' })(HERE);
+  const [lightRail, , , bus] = await createNearbyLoader({ apiKey: 'key' })(HERE);
   assert.equal(bus.stop?.name, 'A & C');
   assert.equal(lightRail.stop?.name, 'A & B'); // nothing anywhere: name the nearest
   assert.equal(lightRail.departures.length, 0);

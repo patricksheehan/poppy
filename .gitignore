@@ -101,6 +101,8 @@ expo-env.d.ts
 *.tsbuildinfo
 /ios
 /android
+# Made from expo-target.config.js by expo prebuild
+/targets/*/Assets.xcassets/
 
 # LED sign
 sign/config.json

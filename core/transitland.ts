@@ -6,10 +6,19 @@ import type { Departure, LatLon, Mode } from './types.ts';
 
 const TRANSITLAND = 'https://transit.land/api/v2/rest';
 
-/** Either your own key, or the address of a server that adds one (see worker/). */
-export type Access = { apiKey: string } | { url: string };
+type Params = Record<string, string>;
 
-function get(path: string, params: Record<string, string>, access: Access): Promise<any> {
+/**
+ * Your own key, or the address of a server that adds one (see worker/), or, inside
+ * that server, a function that makes the request.
+ */
+export type Access =
+  | { apiKey: string }
+  | { url: string }
+  | { request: (path: string, params: Params) => Promise<any> };
+
+function get(path: string, params: Params, access: Access): Promise<any> {
+  if ('request' in access) return access.request(path, params);
   const url = new URL(('url' in access ? access.url : TRANSITLAND) + path);
   for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
   return getJson(url, 'apiKey' in access ? { apikey: access.apiKey } : {});
@@ -20,7 +29,8 @@ const range = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => from + i);
 export const ROUTE_TYPES: Record<Mode, number[]> = {
   lightRail: [0, 5, ...range(900, 906)], // tram / streetcar / light rail, cable car
-  train: [1, 2, 12, ...range(100, 117), ...range(400, 405)], // metro, rail, monorail
+  subway: [1, 12, ...range(400, 405)], // metro (BART too), monorail
+  train: [2, ...range(100, 117)], // rail, e.g. Caltrain and Amtrak
   bus: [3, 11, ...range(200, 209), ...range(700, 716), 800], // bus, trolleybus
 };
 
@@ -32,6 +42,7 @@ export function modeOf(routeType: number): Mode | undefined {
 const SEARCH_RADII: Record<Mode, number[]> = {
   bus: [400, 1_600],
   lightRail: [1_600, 5_000],
+  subway: [3_200, 25_000],
   train: [3_200, 25_000],
 };
 

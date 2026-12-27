@@ -20,6 +20,7 @@
 <h2>What is sent, and to whom</h2>
 <ul>
   <li><strong>Your location.</strong> If you allow it, Poppy sends your location to its own server, which runs on Cloudflare, to find nearby stops. If you chose an address, its position is sent instead. The server rounds the position to about 100 meters and sends that to Transitland, which provides the stops and departures. Transitland receives these requests from the server, not from your device.</li>
+  <li><strong>The iOS widget.</strong> If you add it to your Home Screen, it sends your location, or your chosen address, to the same server when it refreshes, even when the app is closed. That happens up to a few times an hour, and when you tap its refresh button.</li>
   <li><strong>Stops near you.</strong> Poppy also asks its server, and through it Transitland, for departures from the stops it finds.</li>
   <li><strong>Addresses you search for.</strong> The text you enter goes directly from your device to <a href="https://photon.komoot.io">Photon</a>, an address search service run by komoot.</li>
   <li><strong>Your IP address.</strong> As with any internet request, Cloudflare and Photon receive it, and so does GitHub, which hosts the website. Poppy's server uses it only to limit how many requests one visitor can make.</li>
@@ -29,7 +30,7 @@
 <h2>What is kept, and for how long</h2>
 <ul>
   <li><strong>On the server:</strong> rounded positions and the stops found near them, for up to about an hour, so that people nearby can share an answer. They are not stored with your name, IP address or anything else that identifies you.</li>
-  <li><strong>On your device:</strong> the address you chose, until you change or remove it. Your device's own location is not saved by Poppy.</li>
+  <li><strong>On your device:</strong> the address you chose, until you change or remove it. Your device's own location is not saved by Poppy. The widget keeps the last departures it loaded, with the names of the stops and how far away they were.</li>
 </ul>
 
 <h2>Your choices</h2>

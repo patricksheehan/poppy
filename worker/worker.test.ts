@@ -64,6 +64,39 @@ test('the key goes to Transitland and never to the visitor; answers are shared',
   }
 });
 
+test('nearby answers with every mode in order, ready to show', async () => {
+  const time = new Date(Date.now() + 600_000).toISOString();
+  const types: Record<string, number> = { 1: 0, 2: 1, 3: 2, 4: 3 };
+  globalThis.fetch = (async (input: any) => {
+    const url = new URL(String(input));
+    const id = /stops\/(\d+)\/departures/.exec(url.pathname)?.[1];
+    if (id) {
+      return Response.json({ stops: [{ departures: [{
+        departure: { estimated_utc: time },
+        trip: { trip_id: 'a', trip_headsign: 'Downtown', route: { route_short_name: 'X', route_type: types[id] } },
+      }] }] });
+    }
+    const wanted = url.searchParams.get('served_by_route_types')!.split(',');
+    if (wanted.includes('2')) return new Response('', { status: 500 });
+    const stop = Object.keys(types).find((k) => wanted.includes(String(types[k])));
+    return Response.json({ stops: [{ id: stop, stop_name: 'A & B', geometry: { coordinates: [-122.42, 37.765] } }] });
+  }) as any;
+  const { get } = setUp();
+  const response = await get('/nearby?lat=37.7648&lon=-122.4214');
+  assert.equal(response.status, 200);
+  const { modes } = await response.json() as any;
+  assert.deepEqual(modes.map((m: any) => m.mode), ['lightRail', 'subway', 'train', 'bus']);
+  assert.deepEqual(modes[1].rows, [
+    { route: 'X', destination: 'Downtown', departures: [{ time: Date.parse(time), realtime: true }] },
+  ]);
+  assert.equal(modes[2].error, 'Transitland returned an error');
+
+  assert.equal((await get('/nearby?lat=91&lon=0')).status, 404);
+  assert.equal((await get('/nearby')).status, 404);
+  globalThis.fetch = (async () => new Response('', { status: 429 })) as any;
+  assert.equal((await setUp().get('/nearby?lat=37.7648&lon=-122.4214')).status, 502);
+});
+
 test('expired answers are fetched again', async () => {
   let calls = 0;
   globalThis.fetch = (async () => { calls++; return Response.json({}); }) as any;

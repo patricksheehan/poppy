@@ -2,13 +2,13 @@
 
 Poppy is the transit app for locals.
 
-- ✔️ It is the quickest way to know when the next bus, light rail or train leaves from the stops nearest you.
+- ✔️ It is the quickest way to know when the next light rail, subway, train or bus leaves from the stops nearest you.
 - ✖️ It will **not** tell you how to get where you're going.
 
 It comes in two forms that share the same code: a phone app, and an LED sign for your window.
 
 <p>
-  <img src="docs/app.png" height="480" alt="App showing the nearest bus, light rail and train stops with minutes to each departure (demo data)"/>
+  <img src="docs/app.png" height="480" alt="App showing the nearest light rail, subway, train and bus stops with minutes to each departure (demo data)"/>
   <img src="docs/sign.png" height="200" alt="LED sign showing minutes to the next trains in both directions (sample data)"/>
 </p>
 
@@ -24,9 +24,19 @@ Transitland covers agencies worldwide, so this is not limited to the Bay Area.
 
 If you do not share your location, you can enter an address instead. [Photon](https://photon.komoot.io), a free public service, looks it up.
 
-A refresh uses about 5 requests, or 8 to 9 when you have moved. It refreshes when opened and every 2 minutes while on screen. The free plan allows 10,000 a month.
+A refresh uses about 7 requests, or 12 when you have moved. It refreshes when opened and every 2 minutes while on screen. The free plan allows 10,000 a month.
 
 **Do not build a key into a published app or website,** because anyone could extract it. To spare people from getting their own, deploy the server in `worker/`, which holds the key and shares recent answers between users. They all share your monthly quota.
+
+### iOS widget
+
+Shows the same departures on the Home Screen, in three sizes. It needs iOS 17 and a server (see Deployment), and you have to open the app once first. When you add it, allow it to use your location, or enter an address in the app.
+
+To see it without unlocking, add it to the Today View, then swipe right on the Lock Screen.
+
+It counts down by itself, and asks for new times about every 15 minutes, though iOS decides exactly when and allows about 40 to 70 a day. Tap the button at the bottom to get new times at once; iOS ignores it while the phone is locked. Each refresh uses about 7 requests of the server's monthly quota, so one busy widget can use 8,000 to 15,000 a month.
+
+The widget is written in Swift and does not run in Expo Go. On a Mac with Xcode, run `npx expo run:ios`.
 
 ## LED sign
 
@@ -88,11 +98,14 @@ Every push runs the checks. When they pass on `main`, `.github/workflows/ci.yml`
 
 Until `EXPO_TOKEN` exists, the iOS step is skipped.
 
+Repeat step 4 whenever the app gains a new part to sign, such as the widget, because only an interactive build can register its App Group with Apple.
+
 ## Code
 
 - `core/`: fetches and organizes departures. No dependencies.
 - `src/`: the phone app.
 - `public/`: website pages. `index.html` is the page the app loads into. `privacy.html` is the privacy policy, which the app links to. Update it when the app's use of data changes.
+- `targets/widget/`: the iOS widget. `npx expo prebuild` adds it to the Xcode project.
 - `sign/`: the LED sign.
 - `worker/`: the server that holds the Transitland key.
 - `legacy-ios/`: the original SwiftUI app and its Home Screen widget. Its bundled BART timetable expired in January 2024, so it shows no departures.
@@ -101,4 +114,4 @@ Run `npm test` and `npm run typecheck` to check changes.
 
 ## Contributing
 
-Improvements are welcome, especially a Home Screen widget and drivers for other LED displays.
+Improvements are welcome, especially an Android widget and drivers for other LED displays.

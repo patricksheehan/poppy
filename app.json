@@ -11,6 +11,12 @@
       "supportsTablet": true,
       "config": {
         "usesNonExemptEncryption": false
+      },
+      "appleTeamId": "9ZW3R444U6",
+      "entitlements": {
+        "com.apple.security.application-groups": [
+          "group.pjsheehan.Poppy"
+        ]
       }
     },
     "android": {
@@ -36,9 +42,10 @@
         {
           "locationWhenInUsePermission": "Poppy uses your location to find the nearest transit stops"
         }
-      ]
+      ],
+      "@bacons/apple-targets"
     ],
-    "description": "Next bus, light rail and train departures near you",
+    "description": "Next light rail, subway, train and bus departures near you",
     "extra": {
       "eas": {
         "projectId": "8a7bc689-306a-4053-a1ee-1c668ebfd00f"

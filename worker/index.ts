@@ -1,6 +1,10 @@
 // Holds the Transitland API key, so the website and app can ship without one.
-// Serves only the two lookups that Poppy makes, and shares recent answers
-// between users to spare the monthly quota.
+// Serves only the lookups that Poppy makes, and shares recent answers between
+// users to spare the monthly quota.
+
+import { toRows } from '../core/departures.ts';
+import { createNearbyLoader } from '../core/nearby.ts';
+import type { LatLon } from '../core/types.ts';
 
 export interface Env {
   TRANSITLAND_API_KEY: string;
@@ -19,6 +23,20 @@ interface Lookup {
   cacheSeconds: number;
 }
 
+/** `/nearby?lat=&lon=` is everything the iOS widget shows, in one small answer. */
+export function parseNearby(url: URL): LatLon | undefined {
+  if (url.pathname !== '/nearby') return undefined;
+  const here = {
+    lat: parseFloat(url.searchParams.get('lat') ?? ''),
+    lon: parseFloat(url.searchParams.get('lon') ?? ''),
+  };
+  return isOnEarth(here) ? here : undefined;
+}
+
+function isOnEarth({ lat, lon }: LatLon): boolean {
+  return Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+}
+
 /** Rebuilds the request from checked values, so nothing else can reach Transitland. */
 export function parseLookup(url: URL): Lookup | undefined {
   const departures = /^\/stops\/(\d{1,15})\/departures$/.exec(url.pathname);
@@ -31,8 +49,7 @@ export function parseLookup(url: URL): Lookup | undefined {
   const [lat, lon, radius] = [number('lat'), number('lon'), number('radius')];
   const types = url.searchParams.get('served_by_route_types') ?? '';
   const valid =
-    Math.abs(lat) <= 90 &&
-    Math.abs(lon) <= 180 &&
+    isOnEarth({ lat, lon }) &&
     radius > 0 &&
     radius <= MAX_RADIUS_METERS &&
     /^\d{1,4}(,\d{1,4}){0,79}$/.test(types);
@@ -55,8 +72,10 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     if (request.method === 'OPTIONS') return reply(null, 204);
     if (request.method !== 'GET') return reply({ error: 'Method not allowed' }, 405);
-    const lookup = parseLookup(new URL(request.url));
-    if (!lookup) return reply({ error: 'Not found' }, 404);
+    const url = new URL(request.url);
+    const nearby = parseNearby(url);
+    const lookup = parseLookup(url);
+    if (!nearby && !lookup) return reply({ error: 'Not found' }, 404);
 
     const visitor = request.headers.get('CF-Connecting-IP') ?? 'unknown';
     const { success } = await env.LIMITER.limit({ key: visitor });
@@ -65,11 +84,19 @@ export default {
     const cache = env.CACHE.get(env.CACHE.idFromName('shared'));
     const answer = await cache.fetch('https://cache/', {
       method: 'POST',
-      body: JSON.stringify(lookup),
+      body: JSON.stringify({ nearby, lookup }),
     });
     return reply(answer.body, answer.status);
   },
 };
+
+// Enough departures of each line to count down from for an hour without asking again.
+const NEARBY_PER_ROW = 12;
+
+interface Question {
+  nearby?: LatLon;
+  lookup?: Lookup;
+}
 
 interface Answer {
   status: number;
@@ -91,9 +118,47 @@ export class TransitCache {
   }
 
   async fetch(request: Request): Promise<Response> {
-    const lookup = await request.json<Lookup>();
+    const { nearby, lookup } = await request.json<Question>();
+    const { status, body } = nearby ? await this.nearby(nearby) : await this.answer(lookup!);
+    return new Response(body, { status });
+  }
+
+  /** Runs here, not in the Worker, because Workers get little computing time on the free plan. */
+  private async nearby(here: LatLon): Promise<Answer> {
+    const load = createNearbyLoader({
+      request: async (path, params) => {
+        const lookup = parseLookup(new URL(`https://cache${path}?${new URLSearchParams(params)}`));
+        if (!lookup) throw new Error('Not found');
+        const { status, body } = await this.answer(lookup);
+        const json = JSON.parse(body);
+        if (status !== 200) throw new Error(json.error);
+        return json;
+      },
+    });
+    try {
+      const now = Date.now();
+      const modes = (await load(here)).map(({ mode, stop, departures, error }) => ({
+        mode,
+        stop: stop && { name: stop.name, distanceMeters: Math.round(stop.distanceMeters) },
+        rows: toRows(departures, now, NEARBY_PER_ROW).map((row) => ({
+          route: row.route,
+          destination: row.destination,
+          color: row.color,
+          departures: row.departures.map(({ time, realtime }) => ({ time, realtime })),
+        })),
+        error,
+      }));
+      return { status: 200, body: JSON.stringify({ modes }) };
+    } catch (e) {
+      return failure(502, (e as Error).message); // every mode failed
+    }
+  }
+
+  private async answer(lookup: Lookup): Promise<Answer> {
     const saved = await this.storage.get<{ body: string; expires: number }>(lookup.path);
-    if (saved && saved.expires > Date.now()) return new Response(saved.body);
+    if (saved && saved.expires > Date.now()) {
+      return { status: 200, body: saved.body };
+    }
 
     // People asking for the same thing at the same moment share one request.
     let answer = this.pending.get(lookup.path);
@@ -101,8 +166,7 @@ export class TransitCache {
       answer = this.load(lookup).finally(() => this.pending.delete(lookup.path));
       this.pending.set(lookup.path, answer);
     }
-    const { status, body } = await answer;
-    return new Response(body, { status });
+    return answer;
   }
 
   private async load({ path, cacheSeconds }: Lookup): Promise<Answer> {

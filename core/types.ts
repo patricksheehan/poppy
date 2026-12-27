@@ -1,6 +1,7 @@
-export type Mode = 'bus' | 'lightRail' | 'train';
+export type Mode = 'lightRail' | 'subway' | 'train' | 'bus';
 
-export const MODES: Mode[] = ['bus', 'lightRail', 'train'];
+/** In the order they are shown. */
+export const MODES: Mode[] = ['lightRail', 'subway', 'train', 'bus'];
 
 export interface Departure {
   mode: Mode;

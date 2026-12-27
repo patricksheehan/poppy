@@ -22,6 +22,15 @@ jobs:
       - run: npm run typecheck --prefix worker
       - run: npm test
 
+  # Expo's builds are limited, so catch Swift mistakes in the iOS widget here.
+  widget:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          xcrun --sdk iphonesimulator swiftc -typecheck -parse-as-library -swift-version 5 \
+            -target arm64-apple-ios17.0-simulator targets/widget/*.swift
+
   # The server that holds the Transitland key.
   api:
     needs: check
@@ -90,7 +99,7 @@ jobs:
         uses: actions/deploy-pages@v4
 
   ios:
-    needs: check
+    needs: [check, widget]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     env:
@@ -107,7 +116,7 @@ jobs:
           if [ -z "$EXPO_TOKEN" ]; then
             echo "::notice::No EXPO_TOKEN secret, so no TestFlight build. See the README."
           elif [ "$EVENT" = push ] && git diff --quiet "$BEFORE" HEAD -- \
-            src core assets index.ts app.json eas.json package.json package-lock.json; then
+            src core assets targets index.ts app.json eas.json package.json package-lock.json; then
             echo "::notice::The app did not change, so no TestFlight build."
           else
             echo "build=yes" >> "$GITHUB_OUTPUT"

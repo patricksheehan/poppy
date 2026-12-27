@@ -31,7 +31,7 @@ export function parseBartDepartures(json: any, now: number): Departure[] {
       const minutes = e.minutes === 'Leaving' ? 0 : Number(e.minutes);
       if (Number.isNaN(minutes)) continue;
       departures.push({
-        mode: 'train',
+        mode: 'subway',
         route: '',
         destination: line.destination,
         direction: e.direction,

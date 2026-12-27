@@ -16,7 +16,7 @@ export function KeyForm({ onSave, onDemo }: Props) {
     <View style={styles.form}>
       <Text style={[text, styles.title]}>Poppy</Text>
       <Text style={text}>
-        Shows when the next bus, light rail and train leave near you. It needs a free Transitland
+        Shows when the next light rail, subway, train and bus leave near you. It needs a free Transitland
         API key, which is kept only on this device.
       </Text>
       <Pressable
