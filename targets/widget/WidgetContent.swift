@@ -45,35 +45,53 @@ struct WidgetContent: View {
 
     /// Shows as much as fits: stop names when there is room, and at least one line per mode.
     private func departures(_ modes: [NearbyMode]) -> some View {
-        let named = small ? [] : [6, 5, 4, 3, 2].map { Layout(rows: $0, stopNames: true) }
-        let plain = [3, 2, 1].map { Layout(rows: $0, stopNames: false) }
-        // One ForEach, because ViewThatFits crashes if two of them share an id.
-        return ViewThatFits(in: .vertical) {
-            ForEach(named + plain, id: \.self) { list(modes, rows: $0.rows, stopNames: $0.stopNames) }
+        GeometryReader { space in
+            list(modes, layout: .best(for: modes, height: space.size.height, stopNames: !small))
         }
     }
 
-    private struct Layout: Hashable {
-        var rows: Int
-        var stopNames: Bool
-    }
-
-    private func list(_ modes: [NearbyMode], rows: Int, stopNames: Bool) -> some View {
-        VStack(alignment: .leading, spacing: stopNames ? 8 : 5) {
+    private func list(_ modes: [NearbyMode], layout: ListLayout) -> some View {
+        VStack(alignment: .leading, spacing: layout.modeSpacing) {
             ForEach(modes, id: \.mode) { mode in
-                VStack(alignment: .leading, spacing: 2) {
-                    if stopNames { StopName(mode: mode) }
-                    ForEach(Array(mode.rows.prefix(rows).enumerated()), id: \.offset) { index, row in
+                VStack(alignment: .leading, spacing: ListLayout.lineSpacing) {
+                    if layout.stopNames { StopName(mode: mode).frame(height: ListLayout.lineHeight) }
+                    ForEach(Array(mode.rows.prefix(layout.rows).enumerated()), id: \.offset) { index, row in
                         HStack(spacing: 6) {
-                            if !stopNames {
+                            if !layout.stopNames {
                                 ModeIcon(mode: mode.mode).opacity(index == 0 ? 1 : 0)
                             }
                             RowView(row: row, now: entry.date, small: small)
                         }
+                        .frame(height: ListLayout.lineHeight)
                     }
                 }
             }
         }
+    }
+}
+
+/// Works out what fits by adding up line heights. ViewThatFits would draw every option for
+/// each minute of the countdown, which made refreshing take many seconds.
+private struct ListLayout {
+    static let lineHeight = 16.0
+    static let lineSpacing = 2.0
+
+    /// The most rows for each mode.
+    var rows: Int
+    var stopNames: Bool
+
+    var modeSpacing: Double { stopNames ? 8 : 5 }
+
+    static func best(for modes: [NearbyMode], height: Double, stopNames: Bool) -> ListLayout {
+        let named = stopNames ? [6, 5, 4, 3, 2].map { ListLayout(rows: $0, stopNames: true) } : []
+        let plain = [3, 2].map { ListLayout(rows: $0, stopNames: false) }
+        return (named + plain).first { $0.height(of: modes) <= height } ?? ListLayout(rows: 1, stopNames: false)
+    }
+
+    private func height(of modes: [NearbyMode]) -> Double {
+        let lines = modes.map { min(rows, $0.rows.count) + (stopNames ? 1 : 0) }
+        return lines.reduce(0) { $0 + Double($1) * (Self.lineHeight + Self.lineSpacing) - Self.lineSpacing }
+            + modeSpacing * Double(modes.count - 1)
     }
 }
 
