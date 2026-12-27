@@ -59,6 +59,6 @@ struct EntryView: View {
 
     var body: some View {
         WidgetContent(entry: entry, small: family == .systemSmall)
-            .containerBackground(background, for: .widget)
+            .containerBackground(navy, for: .widget)
     }
 }

@@ -3,7 +3,7 @@ import SwiftUI
 // The app's colors (src/theme.ts).
 private let orange = Color(hex: "#FA8205")
 private let violet = Color(hex: "#9CA0EC")
-let background = Color(hex: "#002B36")
+let navy = Color(hex: "#002B36")
 private let red = Color(hex: "#FF6666")
 
 struct WidgetContent: View {
@@ -47,7 +47,7 @@ struct WidgetContent: View {
         return Button(intent: ToggleModeIntent(mode)) {
             Image(systemName: mode.symbol)
                 .font(.system(size: 13))
-                .foregroundStyle(mode == selected ? background : orange)
+                .foregroundStyle(mode == selected ? navy : orange)
                 .frame(maxWidth: .infinity, minHeight: 26)
                 .background(orange.opacity(mode == selected ? 1 : 0.18), in: .capsule)
                 .opacity(selected == nil || mode == selected ? 1 : 0.55)
