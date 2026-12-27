@@ -139,27 +139,26 @@ function Departures({ apiKey, demo, place, onChangePlace, onChangeKey }: Departu
             {(demo || !SERVER_URL) && (
               <FooterLink label={demo ? 'Use real times' : 'Change API key'} onPress={onChangeKey} />
             )}
-            <FooterLink label="Privacy" url={PRIVACY_URL} />
+            <View style={styles.footerLinks}>
+              <FooterLink label="Data from Transitland" url={TRANSITLAND_TERMS_URL} />
+              <FooterLink label="Privacy" url={PRIVACY_URL} />
+            </View>
           </>
         )}
         {demo && <Text style={[text, styles.footerText]}>Made-up times, not real departures</Text>}
-        <View style={styles.footerLinks}>
-          {/* Stays visible, as Transitland's terms ask. */}
-          <FooterLink label="Data from Transitland" url={TRANSITLAND_TERMS_URL} />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Information and settings"
-            aria-expanded={showInfo}
-            onPress={() => setShowInfo(!showInfo)}
-            hitSlop={10}
-          >
-            <MaterialCommunityIcons
-              name={showInfo ? 'close-circle-outline' : 'information-outline'}
-              size={26}
-              color={colors.orange}
-            />
-          </Pressable>
-        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Information and settings"
+          aria-expanded={showInfo}
+          onPress={() => setShowInfo(!showInfo)}
+          hitSlop={10}
+        >
+          <MaterialCommunityIcons
+            name={showInfo ? 'close-circle-outline' : 'information-outline'}
+            size={26}
+            color={colors.orange}
+          />
+        </Pressable>
       </View>
     </>
   );
@@ -261,7 +260,7 @@ const styles = StyleSheet.create({
   scheduled: { color: colors.red, textDecorationLine: 'underline' },
   empty: { color: colors.gray, fontSize: 15 },
   footer: { padding: 8, gap: 6, alignItems: 'center' },
-  footerLinks: { flexDirection: 'row', alignItems: 'center', gap: 24 },
+  footerLinks: { flexDirection: 'row', gap: 24 },
   footerText: { color: colors.orange, fontSize: 13, textAlign: 'center' },
   link: { textDecorationLine: 'underline' },
 });
