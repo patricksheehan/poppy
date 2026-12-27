@@ -7,5 +7,7 @@ export const SERVER_URL: string =
 
 /** The page is public/privacy.html, published with the website. */
 export const PRIVACY_URL = 'https://patricksheehan.co/poppy/privacy.html';
+/** Terms and data sources: public/terms.html. */
+export const TERMS_URL = 'https://patricksheehan.co/poppy/terms.html';
 /** Transitland's terms ask for a visible credit that links here. */
 export const TRANSITLAND_TERMS_URL = 'https://www.transit.land/terms';

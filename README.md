@@ -106,7 +106,7 @@ Until `EXPO_TOKEN` exists, the iOS step is skipped.
 
 - `core/`: fetches and organizes departures. No dependencies.
 - `src/`: the phone app.
-- `public/`: website pages. `index.html` is the page the app loads into. `privacy.html` is the privacy policy, which the app links to. Update it when the app's use of data changes.
+- `public/`: website pages. `index.html` is the page the app loads into. `privacy.html` is the privacy policy, which the app links to. Update it when the app's use of data changes. `terms.html` has the terms of use and data credits.
 - `targets/widget/`: the iOS widget. `npx expo prebuild` adds it to the Xcode project.
 - `sign/`: the LED sign.
 - `worker/`: the server that holds the Transitland key.
