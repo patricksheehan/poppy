@@ -60,7 +60,7 @@ export async function loadDepartures(
         case '511':
           return fetch511Departures(config.agency!, stop, env.API_KEY_511!);
         case 'transitland':
-          return fetchTransitlandDepartures(stop, env.TRANSITLAND_API_KEY!);
+          return fetchTransitlandDepartures(stop, { apiKey: env.TRANSITLAND_API_KEY! });
       }
     }),
   );

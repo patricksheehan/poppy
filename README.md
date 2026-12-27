@@ -18,13 +18,13 @@ Built with [Expo](https://expo.dev) (React Native and TypeScript), for iOS and A
 
 Run `npm install`, then `npx expo start`, and scan the QR code with your phone.
 
-The app asks for a free [Transitland API key](https://www.transit.land/documentation) and keeps it on the device. You can also try it with made-up times. While developing, you can put the key in `.env` instead (see `.env.example`).
+Unless it has a server to use (see Deployment), the app asks for a free [Transitland API key](https://www.transit.land/documentation) and keeps it on the device. You can also try it with made-up times. While developing, you can put the key in `.env` instead (see `.env.example`).
 
 Transitland covers agencies worldwide, so this is not limited to the Bay Area.
 
 A refresh uses about 5 requests, or 8 to 9 when you have moved. It refreshes when opened and every 2 minutes while on screen. The free plan allows 10,000 a month.
 
-**Do not build a key into a published app or website,** because anyone could extract it. To spare people from getting their own, put a small server in between that holds the key and caches results.
+**Do not build a key into a published app or website,** because anyone could extract it. To spare people from getting their own, deploy the server in `worker/`, which holds the key and shares recent answers between users. They all share your monthly quota.
 
 ## LED sign
 
@@ -66,6 +66,13 @@ Gray-brown times come from the timetable. The others are live.
 
 Every push runs the checks. When they pass on `main`, `.github/workflows/ci.yml` also deploys:
 
+**Server** (optional), to Cloudflare Workers. It holds your Transitland key. To set up:
+
+1. Create a free [Cloudflare account](https://dash.cloudflare.com/sign-up) and open Workers & Pages once, to choose your `workers.dev` name.
+2. Create an [API token](https://dash.cloudflare.com/profile/api-tokens) from the "Edit Cloudflare Workers" template.
+3. Add three repository secrets (Settings > Secrets and variables > Actions): `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (shown under Workers & Pages) and `TRANSITLAND_API_KEY`.
+4. Run the CI workflow on `main`, then put the server's address in `src/config.ts`. In a fork, use your own server's address there, or leave it empty.
+
 **Website**, to GitHub Pages. To set up, go to the repository's Settings > Pages and set Source to "GitHub Actions". You can add a custom domain on the same page, then run the workflow again so that links use it.
 
 **iOS app**, to TestFlight, when the app itself changed. Expo's servers build and sign it. To set up, once, on your own computer:
@@ -84,6 +91,7 @@ Until `EXPO_TOKEN` exists, the iOS step is skipped.
 - `core/`: fetches and organizes departures. No dependencies.
 - `src/`: the phone app.
 - `sign/`: the LED sign.
+- `worker/`: the server that holds the Transitland key.
 - `legacy-ios/`: the original SwiftUI app and its Home Screen widget. Its bundled BART timetable expired in January 2024, so it shows no departures.
 
 Run `npm test` and `npm run typecheck` to check changes.

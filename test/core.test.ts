@@ -142,7 +142,7 @@ test('nearby: one mode failing leaves the others, and stops are remembered', asy
     if (types.includes('0')) return new Response('', { status: 500 });
     return Response.json({ stops: [rawStop(types.includes('3') ? 1 : 2, 'A & B', 37.765, -122.42)] });
   };
-  const load = createNearbyLoader('key');
+  const load = createNearbyLoader({ apiKey: 'key' });
   const [bus, lightRail, train] = await load(HERE);
   assert.equal(bus.departures.length, 1);
   assert.match(lightRail.error!, /500/);
@@ -160,7 +160,7 @@ test('nearby: an idle stop is skipped for the next one with departures', async (
     }
     return Response.json({ stops: [rawStop(1, 'A & B', 37.7648, -122.4214), rawStop(2, 'A & C', 37.7655, -122.4214)] });
   };
-  const [bus, lightRail] = await createNearbyLoader('key')(HERE);
+  const [bus, lightRail] = await createNearbyLoader({ apiKey: 'key' })(HERE);
   assert.equal(bus.stop?.name, 'A & C');
   assert.equal(lightRail.stop?.name, 'A & B'); // nothing anywhere: name the nearest
   assert.equal(lightRail.departures.length, 0);
@@ -179,4 +179,15 @@ test('adjacent platforms are paired even when their names differ', () => {
     rawStop(3, 'Next Stop', 37.76600, -122.4214),
   ], HERE, 'lightRail');
   assert.deepEqual(group.stopIds, ['1', '2']);
+});
+
+test('with a server address, requests go there without a key', async () => {
+  const seen: string[] = [];
+  globalThis.fetch = async (input, init) => {
+    seen.push(String(input));
+    assert.deepEqual(init?.headers, {});
+    return Response.json({ stops: [] });
+  };
+  await createNearbyLoader({ url: 'https://poppy.example' })(HERE);
+  assert.ok(seen.length > 0 && seen.every((u) => u.startsWith('https://poppy.example/stops?')));
 });

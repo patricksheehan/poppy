@@ -3,7 +3,16 @@
 import { getJson } from './http.ts';
 import type { Departure, LatLon, Mode } from './types.ts';
 
-const BASE = 'https://transit.land/api/v2/rest';
+const TRANSITLAND = 'https://transit.land/api/v2/rest';
+
+/** Either your own key, or the address of a server that adds one (see worker/). */
+export type Access = { apiKey: string } | { url: string };
+
+function get(path: string, params: Record<string, string>, access: Access): Promise<any> {
+  const url = new URL(('url' in access ? access.url : TRANSITLAND) + path);
+  for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
+  return getJson(url, 'apiKey' in access ? { apikey: access.apiKey } : {});
+}
 
 // GTFS basic route types, plus the extended ones that some agencies use.
 const range = (from: number, to: number) =>
@@ -41,17 +50,18 @@ export interface StopGroup {
 export async function findStops(
   here: LatLon,
   mode: Mode,
-  apiKey: string,
+  access: Access,
 ): Promise<StopGroup[]> {
   for (const radius of SEARCH_RADII[mode]) {
-    const url = new URL(`${BASE}/stops`);
-    url.searchParams.set('lat', String(here.lat));
-    url.searchParams.set('lon', String(here.lon));
-    url.searchParams.set('radius', String(radius));
-    url.searchParams.set('served_by_route_types', ROUTE_TYPES[mode].join(','));
-    // Results are not in distance order, so a truncated page could miss the nearest.
-    url.searchParams.set('limit', '1000');
-    const groups = groupStops((await getJson(url, { apikey: apiKey })).stops ?? [], here, mode);
+    const params = {
+      lat: String(here.lat),
+      lon: String(here.lon),
+      radius: String(radius),
+      served_by_route_types: ROUTE_TYPES[mode].join(','),
+      // Results are not in distance order, so a truncated page could miss the nearest.
+      limit: '1000',
+    };
+    const groups = groupStops((await get('/stops', params, access)).stops ?? [], here, mode);
     if (groups.length > 0) return groups;
   }
   return [];
@@ -129,13 +139,11 @@ export function placeKey(name: string): string {
 /** `stopId` is a Transitland id, Onestop ID, or "<feed onestop id>:<gtfs stop_id>". */
 export async function fetchTransitlandDepartures(
   stopId: string,
-  apiKey: string,
-  withinSeconds = 7_200,
+  access: Access,
 ): Promise<Departure[]> {
-  const url = new URL(`${BASE}/stops/${encodeURIComponent(stopId)}/departures`);
-  url.searchParams.set('next', String(withinSeconds));
-  url.searchParams.set('limit', '200');
-  return parseTransitlandDepartures(await getJson(url, { apikey: apiKey }), stopId);
+  const path = `/stops/${encodeURIComponent(stopId)}/departures`;
+  const params = { next: '7200', limit: '200' }; // two hours
+  return parseTransitlandDepartures(await get(path, params, access), stopId);
 }
 
 export function parseTransitlandDepartures(json: any, stopId: string): Departure[] {

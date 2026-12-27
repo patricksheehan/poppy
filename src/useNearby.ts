@@ -2,6 +2,7 @@ import * as Location from 'expo-location';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { createNearbyLoader, type NearbyMode } from '../core/nearby.ts';
+import { SERVER_URL } from './config';
 import { demoNearby } from './demo';
 
 const REFRESH_MS = 2 * 60_000;
@@ -19,7 +20,7 @@ async function locate() {
 export function useNearby(apiKey: string, demo: boolean) {
   const load = useMemo((): (() => Promise<NearbyMode[]>) => {
     if (demo) return async () => demoNearby();
-    const loadNearby = createNearbyLoader(apiKey);
+    const loadNearby = createNearbyLoader(SERVER_URL ? { url: SERVER_URL } : { apiKey });
     return async () => loadNearby(await locate());
   }, [apiKey, demo]);
   const [modes, setModes] = useState<NearbyMode[]>();

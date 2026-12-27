@@ -1,4 +1,5 @@
 import {
+  type Access,
   distanceMeters,
   fetchTransitlandDepartures,
   findStops,
@@ -21,7 +22,7 @@ const MAX_STOPS_TRIED = 3;
  * Returns a function that loads the nearest stop and its departures for each
  * mode. It remembers the stops while you stay put, to save API requests.
  */
-export function createNearbyLoader(apiKey: string) {
+export function createNearbyLoader(access: Access) {
   const known = new Map<Mode, { at: LatLon; stop: StopGroup }>();
 
   async function loadMode(mode: Mode, here: LatLon): Promise<NearbyMode> {
@@ -30,7 +31,7 @@ export function createNearbyLoader(apiKey: string) {
       const departures = await loadStop(entry.stop);
       if (departures.length > 0) return { mode, stop: entry.stop, departures };
     }
-    const stops = await findStops(here, mode, apiKey);
+    const stops = await findStops(here, mode, access);
     for (const stop of stops.slice(0, MAX_STOPS_TRIED)) {
       const departures = await loadStop(stop);
       if (departures.length > 0) {
@@ -44,7 +45,7 @@ export function createNearbyLoader(apiKey: string) {
 
   async function loadStop(stop: StopGroup): Promise<Departure[]> {
     const lists = await Promise.all(
-      stop.stopIds.map((id) => fetchTransitlandDepartures(id, apiKey)),
+      stop.stopIds.map((id) => fetchTransitlandDepartures(id, access)),
     );
     return lists.flat().filter((d) => d.mode === stop.mode);
   }

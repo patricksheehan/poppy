@@ -15,6 +15,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { minutesUntil, toRows, type Row } from '../core/departures.ts';
 import type { NearbyMode } from '../core/nearby.ts';
 import type { Mode } from '../core/types.ts';
+import { SERVER_URL } from './config';
 import { KeyForm } from './KeyForm';
 import { colors, text } from './theme';
 import { useApiKey } from './useApiKey';
@@ -32,14 +33,14 @@ export default function App() {
   });
   const { apiKey, saveApiKey } = useApiKey();
   const [demo, setDemo] = useState(process.env.EXPO_PUBLIC_DEMO === '1');
-  const ready = (fontsReady || fontError) && (demo || apiKey !== undefined);
+  const ready = (fontsReady || fontError) && (demo || SERVER_URL || apiKey !== undefined);
   if (!ready) return <View style={styles.screen} />;
 
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.screen}>
         <StatusBar style="light" />
-        {demo || apiKey ? (
+        {demo || SERVER_URL || apiKey ? (
           <Departures
             apiKey={apiKey ?? ''}
             demo={demo}
@@ -92,11 +93,13 @@ function Departures({ apiKey, demo, onChangeKey }: DeparturesProps) {
             <Text style={styles.scheduled}>Gray times are from the timetable, not live</Text>
           </Text>
         )}
-        <Pressable accessibilityRole="button" onPress={onChangeKey} hitSlop={8}>
-          <Text style={[text, styles.footerText, styles.link]}>
-            {demo ? 'Use real times' : 'Change API key'}
-          </Text>
-        </Pressable>
+        {(demo || !SERVER_URL) && (
+          <Pressable accessibilityRole="button" onPress={onChangeKey} hitSlop={8}>
+            <Text style={[text, styles.footerText, styles.link]}>
+              {demo ? 'Use real times' : 'Change API key'}
+            </Text>
+          </Pressable>
+        )}
       </View>
     </>
   );

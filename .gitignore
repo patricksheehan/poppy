@@ -105,3 +105,7 @@ expo-env.d.ts
 # LED sign
 sign/config.json
 sign/.env
+
+# Cloudflare Worker
+.wrangler/
+.dev.vars
