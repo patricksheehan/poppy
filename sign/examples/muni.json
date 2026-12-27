@@ -1,0 +1,6 @@
+{
+  "source": "511",
+  "agency": "SF",
+  "stops": ["REPLACE_WITH_STOP_CODE", "REPLACE_WITH_OPPOSITE_STOP_CODE"],
+  "routes": ["14"]
+}

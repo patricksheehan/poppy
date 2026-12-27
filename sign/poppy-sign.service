@@ -1,0 +1,17 @@
+# Starts the sign at boot. Edit the paths, then:
+#   sudo cp sign/poppy-sign.service /etc/systemd/system/
+#   sudo systemctl enable --now poppy-sign
+[Unit]
+Description=Poppy LED sign
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+# API keys, one NAME=value per line. Not needed for BART.
+EnvironmentFile=-/home/pi/poppy/sign/.env
+ExecStart=/usr/bin/node /home/pi/poppy/sign/main.ts
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
