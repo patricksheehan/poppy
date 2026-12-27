@@ -76,7 +76,10 @@ export function parseLookup(url: URL): Lookup | undefined {
   const departures = /^\/stops\/([^/]+)\/departures$/.exec(url.pathname);
   if (departures) {
     if (!/^\d{1,15}$/.test(departures[1]) && !isEncodedStationId(departures[1])) return undefined;
-    return { path: `/stops/${departures[1]}/departures?next=7200&limit=200`, cacheSeconds: 45 };
+    // Not encoded, because on the way from Cloudflare to Transitland that seems to happen
+    // again ("%253A"), and then no station is found. The ids need no encoding.
+    const id = decodeURIComponent(departures[1]);
+    return { path: `/stops/${id}/departures?next=7200&limit=200`, cacheSeconds: 45 };
   }
   if (url.pathname !== '/stops') return undefined;
 

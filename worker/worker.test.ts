@@ -237,7 +237,7 @@ test('built-in stations need no search, and are asked for by an id that lasts', 
   const { get } = setUp();
   assert.equal((await get('/nearby?lat=37.7765&lon=-122.3945&modes=train')).status, 200);
   assert.ok(calls.every(({ url }) => url.pathname.endsWith('/departures')));
-  assert.match(calls[0].url.href, /\/stops\/f-sf~bay~area~rg%3Amtc%3Acaltrain-4th-%26-king\/departures\?/);
+  assert.match(calls[0].url.href, /\/stops\/f-sf~bay~area~rg:mtc:caltrain-4th-&-king\/departures\?/);
   assert.equal(parse('/stops/f-sf~bay~area~rg%3Anope/departures'), undefined);
 });
 

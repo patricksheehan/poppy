@@ -411,6 +411,9 @@ test('station list: the nearest are known without asking', () => {
   assert.deepEqual(nearest(37.4433, -122.1651, 'lightRail'), []); // surely none
   assert.equal(nearest(37.765, -122.4197, 'bus'), undefined);
   assert.equal(findKnownStops(AWAY, 'subway'), undefined);
+  // The server sends them without encoding.
+  assert.ok(STATIONS.every(([id, , , , lines]) =>
+    [id, ...Object.values(lines).flatMap(([, platforms]) => platforms)].every((s) => /^[\w:&.-]+$/.test(s))));
   assert.ok(STATIONS.every(([, name, lat, lon]) => name && lat > 36 && lat < 40 && lon < -120 && lon > -124));
 });
 
