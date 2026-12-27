@@ -107,10 +107,6 @@ function Departures({ apiKey, demo, place, onChangePlace, onChangeKey }: Departu
         {modes?.map((m) => (
           <ModeSection key={m.mode} nearby={m} now={now} />
         ))}
-        <View style={[styles.footerLinks, styles.credits]}>
-          <FooterLink label="Data from Transitland" url={TRANSITLAND_TERMS_URL} />
-          <FooterLink label="Privacy" url={PRIVACY_URL} />
-        </View>
       </ScrollView>
       <View style={styles.footer}>
         {!demo && place && (
@@ -137,6 +133,10 @@ function Departures({ apiKey, demo, place, onChangePlace, onChangeKey }: Departu
         {(demo || !SERVER_URL) && (
           <FooterLink label={demo ? 'Use real times' : 'Change API key'} onPress={onChangeKey} />
         )}
+        <View style={styles.footerLinks}>
+          <FooterLink label="Data from Transitland" url={TRANSITLAND_TERMS_URL} />
+          <FooterLink label="Privacy" url={PRIVACY_URL} />
+        </View>
       </View>
     </>
   );
@@ -239,7 +239,6 @@ const styles = StyleSheet.create({
   empty: { color: colors.gray, fontSize: 15 },
   footer: { padding: 8, gap: 6, alignItems: 'center' },
   footerLinks: { flexDirection: 'row', gap: 24 },
-  credits: { justifyContent: 'center' },
   footerText: { color: colors.orange, fontSize: 13, textAlign: 'center' },
   link: { textDecorationLine: 'underline' },
 });
