@@ -111,7 +111,7 @@ test('only the allowed websites may ask', async () => {
 
 test('a visitor who has spent their share gets older answers, then none; others carry on', async () => {
   const calls = fakeTransitland();
-  const start = realNow();
+  const start = Math.floor(realNow() / HOUR) * HOUR; // the share is for each clock hour
   Date.now = () => start;
   const { get, stored } = setUp(true, { VISITOR_HOURLY_REQUESTS: 2 });
   const first = await (await get(BUS, from('1.1.1.1'))).json() as any;
