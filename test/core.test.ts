@@ -287,7 +287,7 @@ test('nearby: several stops of one mode skip corners with the same lines, and lo
     }
     searches++;
     assert.equal(url.searchParams.get('include_routes'), 'true');
-    return Response.json({ stops: url.searchParams.get('radius') === '400' ? near : [...near, ...far] });
+    return Response.json({ stops: url.searchParams.get('radius') === '800' ? near : [...near, ...far] });
   };
   const load = createNearbyLoader({ apiKey: 'key' });
   const names = async (stops: number) => (await load(HERE, ['bus'], stops)).map((n) => n.stop?.name);
@@ -297,6 +297,13 @@ test('nearby: several stops of one mode skip corners with the same lines, and lo
   assert.deepEqual(await names(1), ['A & B']);
   assert.deepEqual(await names(2), ['A & B', 'A & E']);
   assert.equal(searches, 2); // remembered
+
+  // Asking for one names the others without loading them.
+  asked.length = 0;
+  const [only] = await createNearbyLoader({ apiKey: 'key' })(HERE, ['bus'], 1);
+  assert.equal(only.stop?.name, 'A & B');
+  assert.deepEqual(only.others!.map((s) => s.name), ['A & D']); // not A & C, which adds nothing
+  assert.deepEqual(asked, ['1']);
 });
 
 test('nearby: nearby stations are all shown, even on the same line', async () => {
@@ -306,6 +313,57 @@ test('nearby: nearby stations are all shown, even on the same line', async () =>
       ? Response.json({ stops: [{ departures: [rawDeparture('a', 1)] }] })
       : Response.json({ stops: [rawStop(1, 'A', 37.765, -122.42, line), rawStop(2, 'B', 37.775, -122.42, line)] });
   assert.equal((await createNearbyLoader({ apiKey: 'key' })(AWAY, ['subway'], 2)).length, 2);
+});
+
+test('nearby: platforms that Transitland leaves out of a big station are asked for', async () => {
+  const parent = { id: 90, stop_name: 'Powell', geometry: { coordinates: [-73.9914, 40.7648] } };
+  const asked: string[] = [];
+  let children: any[] = [{ id: 80, departures: [rawDeparture('muni', 0)] }];
+  globalThis.fetch = async (input) => {
+    const id = /stops\/(\d+)\//.exec(String(input))?.[1];
+    if (!id) {
+      return Response.json({ stops: [
+        rawStop(91, 'Powell Street', 40.7648, -73.9914, { parent }),
+        rawStop(92, 'Powell Street', 40.7648, -73.9914, { parent }),
+        rawStop(3, 'Montgomery', 40.7748, -73.9914),
+      ] });
+    }
+    asked.push(id);
+    return Response.json({ stops: [id === '90' ? { children } : { departures: [rawDeparture(id, 1)] }] });
+  };
+  const load = async () => (await createNearbyLoader({ apiKey: 'key' })(AWAY, ['subway']))[0];
+  const all = await load();
+  assert.equal(all.stop?.name, 'Powell');
+  assert.equal(all.departures.length, 2);
+  assert.deepEqual(asked, ['90', '91', '92']);
+
+  // Only one direction is missing.
+  asked.length = 0;
+  children = [{ id: 91, departures: [rawDeparture('91', 1)] }];
+  assert.equal((await load()).departures.length, 2);
+  assert.deepEqual(asked, ['90', '92']);
+
+  // Idle, not missing: no more requests for this station.
+  asked.length = 0;
+  children = [{ id: 91, departures: [] }, { id: 92, departures: [] }];
+  assert.equal((await load()).stop?.name, 'Montgomery');
+  assert.deepEqual(asked, ['90', '3']);
+});
+
+test('nearby: that goes for listed stations too', async () => {
+  const asked: string[] = [];
+  globalThis.fetch = async (input) => {
+    const id = decodeURIComponent(/stops\/([^/]+)\//.exec(String(input))![1]).replace(`${RG}:`, '');
+    asked.push(id);
+    const children = [{ id: 80, stop_id: 'other', departures: [] }];
+    return Response.json({ stops: [id === 'mtc:powell' ? { children } : { departures: [rawDeparture(id, 1)] }] });
+  };
+  const [powell] = await createNearbyLoader({ apiKey: 'key' })({ lat: 37.78459, lon: -122.40737 }, ['subway']);
+  const [, platforms] = STATIONS.find(([id]) => id === 'mtc:powell')![4].subway!;
+  assert.ok(platforms.length > 0);
+  assert.equal(powell.departures.length, platforms.length);
+  assert.deepEqual(asked, ['mtc:powell', ...platforms]);
+  assert.ok(platforms.every((id) => isEncodedStationId(encodeURIComponent(`${RG}:${id}`))));
 });
 
 test('choice: selecting toggles, and one mode always stays', () => {
@@ -383,7 +441,7 @@ test('station list: made from platforms, without buses that are called trains', 
     { stop_id: '1', stop_name: 'X North', parent, route_stops: [route('CT:A', 2), route('SM:9', 3, 'SM')] },
     { stop_id: '3', stop_name: 'Y', geometry: { coordinates: [-122, 37] }, route_stops: [route('CM:1', 2, 'CM')] },
   ];
-  const expected = [['mtc:x', 'X', 37, -122, { subway: ['BA:Red'], train: ['CT:A', 'CT:B'] }]];
+  const expected = [['mtc:x', 'X', 37, -122, { subway: [['BA:Red'], ['2']], train: [['CT:A', 'CT:B'], ['1', '2']] }]];
   assert.deepEqual(toStations(raw), expected);
   assert.deepEqual(toStations([...raw].reverse()), expected); // so that it changes only when they do
 });

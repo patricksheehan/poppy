@@ -6,6 +6,7 @@
 import { toRows } from '../core/departures.ts';
 import { createNearbyLoader } from '../core/nearby.ts';
 import { isEncodedStationId } from '../core/stations.ts';
+import type { StopGroup } from '../core/transitland.ts';
 import { MODES, type LatLon, type Mode } from '../core/types.ts';
 
 export interface Env {
@@ -156,6 +157,8 @@ function dayOf(time: number): number {
 
 // Enough departures of each line to count down from for an hour without asking again.
 const NEARBY_PER_ROW = 12;
+// The widget shows up to 4 stops of a mode, and names these while it loads them.
+const OTHER_STOPS = 3;
 
 interface Question {
   nearby: Nearby;
@@ -233,9 +236,10 @@ export class TransitCache {
     });
     try {
       const now = Date.now();
-      const modes = (await load(here, wanted, stopsEach)).map(({ mode, stop, departures, error }) => ({
+      const modes = (await load(here, wanted, stopsEach)).map(({ mode, stop, departures, others, error }) => ({
         mode,
-        stop: stop && { name: stop.name, distanceMeters: Math.round(stop.distanceMeters) },
+        stop: stop && nameAndDistance(stop),
+        others: others?.slice(0, OTHER_STOPS).map(nameAndDistance),
         rows: toRows(departures, now, NEARBY_PER_ROW).map((row) => ({
           route: row.route,
           destination: row.destination,
@@ -369,6 +373,10 @@ export class TransitCache {
 
 const MONTH = 'month';
 const SPENDING = 'spending'; // cached answers have keys that start with a slash
+
+function nameAndDistance({ name, distanceMeters }: StopGroup) {
+  return { name, distanceMeters: Math.round(distanceMeters) };
+}
 
 function failure(status: number, error: string): Answer {
   return { status, body: JSON.stringify({ error }) };

@@ -48,12 +48,15 @@ struct ToggleModeIntent: AppIntent {
     }
 }
 
-/// iOS reloads the widget whenever one of its buttons is pressed, so there is nothing to do.
+/// iOS reloads the widget whenever one of its buttons is pressed, so this need not.
 struct RefreshIntent: AppIntent {
     static let title: LocalizedStringResource = "Refresh departures"
     static let isDiscoverable = false
 
-    func perform() async throws -> some IntentResult { .result() }
+    func perform() async throws -> some IntentResult {
+        Loading.refreshPressed()
+        return .result()
+    }
 }
 
 struct EntryView: View {

@@ -6,7 +6,7 @@ const NOT_RAIL_AGENCIES = ['CM'];
 
 /** Transitland's stops as stations, in an order that does not depend on theirs. */
 export function toStations(rawStops: any[]): Station[] {
-  const found = new Map<string, { name: string; lat: number; lon: number; lines: Map<RailMode, Set<string>> }>();
+  const found = new Map<string, { name: string; lat: number; lon: number; lines: Map<RailMode, { routes: Set<string>; platforms: Set<string> }> }>();
   for (const raw of rawStops) {
     const place = raw.parent ?? raw; // a station gives the departures of all its platforms
     const coordinates = place.geometry?.coordinates ?? raw.geometry?.coordinates;
@@ -20,14 +20,21 @@ export function toStations(rawStops: any[]): Station[] {
         station = { name: place.stop_name ?? raw.stop_name ?? '', lat, lon, lines: new Map() };
         found.set(place.stop_id, station);
       }
-      station.lines.set(mode, (station.lines.get(mode) ?? new Set()).add(route.route_id));
+      const line = station.lines.get(mode) ?? { routes: new Set(), platforms: new Set() };
+      station.lines.set(mode, line);
+      line.routes.add(route.route_id);
+      if (raw.parent) line.platforms.add(raw.stop_id);
     }
   }
   return [...found]
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([id, { name, lat, lon, lines }]) => [
       id, name, lat, lon,
-      Object.fromEntries([...lines].sort().map(([mode, ids]) => [mode, [...ids].sort()])),
+      Object.fromEntries(
+        [...lines]
+          .sort(([a], [b]) => (a < b ? -1 : 1))
+          .map(([mode, { routes, platforms }]) => [mode, [[...routes].sort(), [...platforms].sort()]]),
+      ),
     ]);
 }
 
@@ -35,7 +42,7 @@ export function toStations(rawStops: any[]): Station[] {
 export function problemWith(next: Station[], old: Station[]): string | undefined {
   for (const agency of ['BA', 'SF', 'CT', 'SC']) { // BART, Muni, Caltrain, VTA
     const count = (list: Station[]) =>
-      list.filter(([, , , , lines]) => Object.values(lines).flat().some((id) => id.startsWith(`${agency}:`))).length;
+      list.filter(([, , , , lines]) => Object.values(lines).some(([routes]) => routes.some((id) => id.startsWith(`${agency}:`)))).length;
     const [now, before] = [count(next), count(old)];
     if (now === 0 || now < before * 0.8) return `${agency} has ${now} stations, and had ${before}`;
   }

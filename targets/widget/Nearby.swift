@@ -57,6 +57,8 @@ struct NearbyMode: Codable {
     var mode: Mode
     var stop: Stop?
     var rows: [Row]
+    /// The mode's next stops, which were not loaded. Only on the last one that was.
+    var others: [Stop]?
 }
 
 struct Row: Codable {
@@ -131,17 +133,22 @@ struct Saved: Codable {
     static func expectedStops(place: Place?, modes: [Mode], stopsEach: Int) -> [NearbyMode] {
         let recent = recent(place: place)
         let stops = modes.flatMap { mode in
-            // An answer for this mode alone has more of its stops.
-            let alone = modes.count == 1 ? recent.first { $0.modes == modes } : nil
-            guard let saved = alone ?? recent.first(where: { $0.modes.contains(mode) }) else { return [unknownStop(mode)] }
-            return Array(saved.nearby.modes.filter { $0.mode == mode }.prefix(stopsEach))
+            let answers = recent.filter { $0.modes.contains(mode) }.map { $0.nearby.modes.filter { $0.mode == mode } }
+            guard let newest = answers.first else { return [unknownStop(mode)] }
+            // An older answer may have loaded more stops, but may also be for somewhere else.
+            let best = answers
+                .filter { $0.first?.stop?.name == newest.first?.stop?.name }
+                .max { $0.count < $1.count } ?? newest
+            let others = best.flatMap { $0.others ?? [] }.map { unknownStop(mode, $0) }
+            return Array((best + others).prefix(stopsEach))
         }
-        return stops.isEmpty ? modes.map(unknownStop) : stops
+        return stops.isEmpty ? modes.map { unknownStop($0) } : stops
     }
 
-    private static func unknownStop(_ mode: Mode) -> NearbyMode {
+    /// A stop whose lines are not known, and perhaps not its name either.
+    private static func unknownStop(_ mode: Mode, _ stop: NearbyMode.Stop? = nil) -> NearbyMode {
         let row = Row(route: "", destination: "", color: nil, departures: [])
-        return NearbyMode(mode: mode, stop: nil, rows: [row, row])
+        return NearbyMode(mode: mode, stop: stop, rows: [row, row])
     }
 
     func store() {
@@ -162,6 +169,17 @@ enum Loading {
             UserDefaults.standard.set(Date.now, forKey: pressedKey)
             UserDefaults.standard.removeObject(forKey: stagesKey)
         }
+    }
+
+    /// Whether this load is for a mode button, rather than for new times.
+    static var isForPress: Bool {
+        guard let pressed = UserDefaults.standard.object(forKey: pressedKey) as? Date else { return false }
+        return (0..<10).contains(-pressed.timeIntervalSinceNow)
+    }
+
+    /// The refresh button was pressed, which asks for new times and a new location.
+    static func refreshPressed() {
+        lock.withLock { UserDefaults.standard.removeObject(forKey: pressedKey) }
     }
 
     /// True once for each size after a press. Any later timeline should have the times.

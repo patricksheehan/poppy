@@ -115,7 +115,7 @@ struct Provider: AppIntentTimelineProvider {
         if let place = settings.place {
             here = .init(latitude: place.lat, longitude: place.lon)
         } else {
-            here = try await Locator.locate()
+            here = try await Locator.locate(inHurry: Loading.isForPress)
         }
         // Four decimals, about 10 m, is as exact as this needs to be.
         let url = server.appending(path: "nearby").appending(queryItems: [
@@ -134,8 +134,10 @@ struct Provider: AppIntentTimelineProvider {
 /// Finds the device once. Must stay on the main thread, where its callbacks arrive.
 @MainActor
 final class Locator: NSObject, CLLocationManagerDelegate {
-    // The same stops will do until the device has moved about 500 m, so this need not be exact.
-    private static let recentSeconds = 300.0
+    private static let recentSeconds = 120.0
+    /// After a mode button. A new location can take seconds, and the refresh button still gets one.
+    private static let recentSecondsInHurry = 300.0
+    /// The same stops will do until the device has moved about 500 m, so this need not be exact.
     private static let goodEnoughMeters = 500.0
     /// After this, the last known position has to do, however old.
     private static let timeoutSeconds = 3.0
@@ -143,15 +145,15 @@ final class Locator: NSObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
     private var continuation: CheckedContinuation<CLLocation, Error>?
 
-    static func locate() async throws -> CLLocationCoordinate2D {
-        try await Locator().run().coordinate
+    static func locate(inHurry: Bool) async throws -> CLLocationCoordinate2D {
+        try await Locator().run(maxAge: inHurry ? recentSecondsInHurry : recentSeconds).coordinate
     }
 
-    private func run() async throws -> CLLocation {
+    private func run(maxAge: Double) async throws -> CLLocation {
         guard manager.isAuthorizedForWidgetUpdates else {
             throw Problem(text: "Allow location for Poppy and its widgets in Settings, or enter an address in the app.")
         }
-        if let last = manager.location, isGoodEnough(last) { return last }
+        if let last = manager.location, isGoodEnough(last, maxAge: maxAge) { return last }
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
         do {
@@ -169,8 +171,8 @@ final class Locator: NSObject, CLLocationManagerDelegate {
         }
     }
 
-    private func isGoodEnough(_ location: CLLocation) -> Bool {
-        -location.timestamp.timeIntervalSinceNow < Self.recentSeconds
+    private func isGoodEnough(_ location: CLLocation, maxAge: Double = Locator.recentSeconds) -> Bool {
+        -location.timestamp.timeIntervalSinceNow < maxAge
             && (0...Self.goodEnoughMeters).contains(location.horizontalAccuracy)
     }
 

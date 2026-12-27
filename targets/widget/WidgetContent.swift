@@ -15,10 +15,13 @@ struct WidgetContent: View {
             switch entry.content {
             case let .departures(modes, updated):
                 departures(modes)
+                    .invalidatableContent() // dims from a press until the reload
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 buttons(Text(updated, style: .time))
             case let .loading(stops, dim):
-                departures(stops, loading: true, dim: dim)
+                departures(stops, loading: true)
+                    .opacity(dim ? 0.35 : 1)
+                    .animation(.easeInOut(duration: 0.9), value: dim)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 buttons(Text("Loading"))
             case let .message(text):
@@ -77,15 +80,15 @@ struct WidgetContent: View {
     }
 
     /// Shows as much as fits: stop names when there is room, and at least one line per stop.
-    private func departures(_ modes: [NearbyMode], loading: Bool = false, dim: Bool = false) -> some View {
+    private func departures(_ modes: [NearbyMode], loading: Bool = false) -> some View {
         GeometryReader { space in
             list(modes, layout: entry.choice.selected == nil
                 ? .best(for: modes, height: space.size.height, stopNames: !small)
-                : .oneMode(modes, height: space.size.height), loading: loading, dim: dim)
+                : .oneMode(modes, height: space.size.height), loading: loading)
         }
     }
 
-    private func list(_ modes: [NearbyMode], layout: ListLayout, loading: Bool, dim: Bool) -> some View {
+    private func list(_ modes: [NearbyMode], layout: ListLayout, loading: Bool) -> some View {
         VStack(alignment: .leading, spacing: layout.modeSpacing) {
             ForEach(Array(zip(modes, layout.rows).enumerated()), id: \.offset) { _, item in
                 let (mode, rows) = item
@@ -97,7 +100,7 @@ struct WidgetContent: View {
                                 ModeIcon(mode: mode.mode).opacity(index == 0 ? 1 : 0)
                             }
                             if loading {
-                                LoadingRow(index: index, dim: dim)
+                                LoadingRow(index: index)
                             } else {
                                 RowView(row: row, now: entry.date, small: small)
                             }
@@ -197,7 +200,6 @@ private struct StopName: View {
 /// Bars where a line and its times will be.
 private struct LoadingRow: View {
     var index: Int
-    var dim: Bool
 
     var body: some View {
         HStack(spacing: 6) {
@@ -206,8 +208,7 @@ private struct LoadingRow: View {
             Spacer(minLength: 0)
             bar(width: 44)
         }
-        .opacity(dim ? 0.15 : 0.4)
-        .animation(.easeInOut(duration: 0.9), value: dim)
+        .opacity(0.4)
         .accessibilityElement()
         .accessibilityLabel("Loading")
     }
@@ -232,7 +233,7 @@ private struct RowView: View {
             Text(small ? row.shortLabel : row.label)
                 .foregroundStyle(violet)
             Spacer(minLength: 0)
-            times.fixedSize().invalidatableContent() // dims while a refresh is loading
+            times.fixedSize()
         }
         .font(.system(size: 13, design: .monospaced))
         .lineLimit(1)

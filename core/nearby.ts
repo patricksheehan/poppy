@@ -5,6 +5,7 @@ import {
   findKnownStops,
   findStops,
   type StopGroup,
+  withNewLines,
 } from './transitland.ts';
 import { MODES, type Departure, type LatLon, type Mode } from './types.ts';
 
@@ -13,6 +14,8 @@ export interface NearbyMode {
   mode: Mode;
   stop?: StopGroup;
   departures: Departure[];
+  /** On a mode's last stop: the ones after it, whose departures were not loaded. */
+  others?: StopGroup[];
   error?: string;
 }
 
@@ -59,7 +62,10 @@ export function createNearbyLoader(access: Access) {
       found.push(...(await loadStops(left.splice(0, wanted - found.length))));
     }
     if (found.length > 0) {
-      known.set(mode, { at: here, wanted, stops: found.map((f) => f.stop!) });
+      const used = found.map((f) => f.stop!);
+      known.set(mode, { at: here, wanted, stops: used });
+      const after = stops.slice(stops.indexOf(used.at(-1)!) + 1);
+      found.at(-1)!.others = withNewLines([...used, ...after]).slice(used.length);
       return found;
     }
     known.delete(mode);
@@ -77,7 +83,7 @@ export function createNearbyLoader(access: Access) {
   async function loadStop(stop: StopGroup): Promise<Departure[]> {
     const lists = await Promise.all(
       stop.stopIds.map(async (id) => {
-        const departures = await fetchDeparturesIfKnown(id, access);
+        const departures = await fetchDeparturesIfKnown(id, access, stop.platformIds?.[id]);
         if (!departures && !/^\d+$/.test(id)) throw new GoneError(`${stop.name} is gone`);
         return departures ?? [];
       }),

@@ -1,7 +1,7 @@
 // Transitland (https://www.transit.land) merges static timetables and live
 // predictions for most agencies, so one client covers every mode.
 import { getJson } from './http.ts';
-import { hasEveryStation, rawStations } from './stations.ts';
+import { hasEveryStation, rawStations, stationId } from './stations.ts';
 import { BAY_AREA_FEED, riderName } from './stopNames.ts';
 import type { Departure, LatLon, Mode } from './types.ts';
 
@@ -40,7 +40,7 @@ export function modeOf(routeType: number): Mode | undefined {
 
 // Look close by first and widen only when nothing is there.
 const SEARCH_RADII: Record<Mode, number[]> = {
-  bus: [400, 1_600],
+  bus: [800, 1_600],
   lightRail: [1_600, 5_000],
   subway: [3_200, 25_000],
   train: [3_200, 25_000],
@@ -56,7 +56,9 @@ export interface StopGroup {
   name: string;
   distanceMeters: number;
   stopIds: string[];
-  /** Its lines of this mode. Empty unless findStops was asked for several stops. */
+  /** For those of `stopIds` that are stations: their platforms for this mode. */
+  platformIds?: Record<string, string[]>;
+  /** Its lines of this mode. */
   routeIds: string[];
 }
 
@@ -79,9 +81,11 @@ export async function findStops(
       served_by_route_types: ROUTE_TYPES[mode].join(','),
       // Results are not in distance order, so a truncated page could miss the nearest.
       limit: '1000',
+      // Even for one stop, so that asking for more of them later can reuse the answer.
+      include_routes: 'true',
     };
-    if (wanted > 1) params.include_routes = 'true';
-    groups = toGroups((await get('/stops', params, access)).stops ?? [], here, mode, wanted);
+    groups = groupStops((await get('/stops', params, access)).stops ?? [], here, mode);
+    if (wanted > 1) groups = withNewLines(groups);
     if (groups.length >= wanted) break;
   }
   return groups;
@@ -94,25 +98,23 @@ export async function findStops(
 export function findKnownStops(here: LatLon, mode: Mode, wanted = 1): StopGroup[] | undefined {
   if (mode === 'bus') return undefined;
   const near = rawStations(mode).map((raw) => {
-    const [lon, lat] = raw.geometry.coordinates;
+    const [lon, lat] = (raw.parent ?? raw).geometry.coordinates;
     return { raw, distance: distanceMeters(here, { lat, lon }) };
   });
   let groups: StopGroup[] = [];
   for (const radius of SEARCH_RADII[mode]) {
-    groups = toGroups(near.filter((s) => s.distance <= radius).map((s) => s.raw), here, mode, wanted);
+    groups = groupStops(near.filter((s) => s.distance <= radius).map((s) => s.raw), here, mode);
+    if (wanted > 1) groups = withNewLines(groups);
     if (groups.length >= wanted) break;
   }
   return groups.length > 0 || hasEveryStation(here) ? groups : undefined;
 }
 
-function toGroups(rawStops: any[], here: LatLon, mode: Mode, wanted: number): StopGroup[] {
-  const groups = groupStops(rawStops, here, mode);
-  return wanted > 1 && (mode === 'bus' || mode === 'lightRail') ? withNewLines(groups) : groups;
-}
-
-function withNewLines(groups: StopGroup[]): StopGroup[] {
+/** Leaves out street stops that only repeat the lines of earlier ones. Keeps all stations. */
+export function withNewLines(groups: StopGroup[]): StopGroup[] {
   const seen = new Set<string>();
-  return groups.filter(({ routeIds }) => {
+  return groups.filter(({ mode, routeIds }) => {
+    if (mode !== 'bus' && mode !== 'lightRail') return true;
     const isNew = routeIds.length === 0 || routeIds.some((id) => !seen.has(id));
     routeIds.forEach((id) => seen.add(id));
     return isNew;
@@ -135,13 +137,15 @@ export function groupStops(rawStops: any[], here: LatLon, mode: Mode): StopGroup
     const routeIds = (raw.route_stops ?? [])
       .filter((r: any) => (r.route?.mode ?? modeOf(r.route?.route_type)) === mode)
       .map((r: any) => String(r.route.id));
+    const known = byId.get(String(place.id));
     byId.set(String(place.id), {
       id: String(place.id),
       name: riderName(place.stop_name ?? raw.stop_name ?? '', feed),
       feed,
       at,
       distance: distanceMeters(here, at),
-      routeIds: [...(byId.get(String(place.id))?.routeIds ?? []), ...routeIds], // of every platform
+      platformIds: [...(known?.platformIds ?? []), ...(raw.parent ? [String(raw.id)] : [])],
+      routeIds: [...(known?.routeIds ?? []), ...routeIds], // of every platform
     });
   }
   let left = [...byId.values()].sort((a, b) => a.distance - b.distance);
@@ -169,6 +173,7 @@ export function groupStops(rawStops: any[], here: LatLon, mode: Mode): StopGroup
       name: nearest.name,
       distanceMeters: nearest.distance,
       stopIds: used.map((s) => s.id),
+      platformIds: Object.fromEntries(used.map((s) => [s.id, s.platformIds])),
       routeIds: [...new Set(used.flatMap((s) => s.routeIds))],
     });
     left = left.filter((s) => !members.includes(s));
@@ -182,6 +187,7 @@ interface Candidate {
   feed: string;
   at: LatLon;
   distance: number;
+  platformIds: string[];
   routeIds: string[];
 }
 
@@ -196,23 +202,37 @@ export function placeKey(name: string): string {
     .join('|');
 }
 
-/** `stopId` is a Transitland id, Onestop ID, or "<feed onestop id>:<gtfs stop_id>". */
+/**
+ * `stopId` is a Transitland id, Onestop ID, or "<feed onestop id>:<gtfs stop_id>".
+ * Transitland gives at most 100 parts of a station, and counts every stairway and
+ * escalator, so big ones such as Powell can lack platforms. Any of `platformIds` that
+ * are missing cost one more request each.
+ */
 export async function fetchTransitlandDepartures(
   stopId: string,
   access: Access,
+  platformIds: string[] = [],
 ): Promise<Departure[]> {
-  return (await fetchDeparturesIfKnown(stopId, access)) ?? [];
+  return (await fetchDeparturesIfKnown(stopId, access, platformIds)) ?? [];
 }
 
-/** Undefined when Transitland has no such stop, e.g. because the agency has removed it. */
+/** Undefined when Transitland lacks the stop or a platform, e.g. because the agency removed it. */
 export async function fetchDeparturesIfKnown(
   stopId: string,
   access: Access,
+  platformIds: string[] = [],
 ): Promise<Departure[] | undefined> {
-  const path = `/stops/${encodeURIComponent(stopId)}/departures`;
-  const params = { next: '7200', limit: '200' }; // two hours
-  const json = await get(path, params, access);
-  return json.stops?.length === 0 ? undefined : parseTransitlandDepartures(json, stopId);
+  const ask = async (id: string): Promise<any[]> =>
+    (await get(`/stops/${encodeURIComponent(id)}/departures`, { next: '7200', limit: '200' }, access)) // two hours
+      .stops ?? [];
+  const stops = await ask(stopId);
+  const given = new Set(
+    stops.flatMap((s) => (s.children ?? []).flatMap((c: any) => [String(c.id), stationId(c.stop_id)])),
+  );
+  const missing = given.size > 0 ? platformIds.filter((id) => !given.has(id)) : [];
+  const more = await Promise.all(missing.map(ask));
+  if ([stops, ...more].some((s) => s.length === 0)) return undefined;
+  return parseTransitlandDepartures({ stops: [...stops, ...more.flat()] }, stopId);
 }
 
 export function parseTransitlandDepartures(json: any, stopId: string): Departure[] {
