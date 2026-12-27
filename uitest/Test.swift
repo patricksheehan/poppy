@@ -44,7 +44,7 @@ final class Test: XCTestCase {
         let app = XCUIApplication(bundleIdentifier: "pjsheehan.Poppy")
         app.launch(); allow(); sleep(12); snap("1-app")
         XCUIDevice.shared.press(.home); sleep(2)
-        defer { refresh(); chooseModes() }
+        defer { chooseModes() }
         for (i, size) in [(1, "medium")] {
             sb.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.72)).press(forDuration: 2.5)
             sleep(1); snap("2-\(size)-jiggle")
@@ -57,7 +57,7 @@ final class Test: XCTestCase {
             let search = sb.searchFields.firstMatch
             XCTAssert(search.waitForExistence(timeout: 10)); search.tap(); search.typeText("Poppy"); sleep(2); snap("3-\(size)-search")
             let cell = sb.collectionViews.cells.matching(NSPredicate(format: "label CONTAINS 'Poppy'")).firstMatch
-            if cell.waitForExistence(timeout: 5) { cell.tap() } else { sb.staticTexts["Poppy"].firstMatch.tap() }
+            if cell.waitForExistence(timeout: 45) { cell.tap() } else { sb.staticTexts["Poppy"].firstMatch.tap() }
             sleep(3)
             for _ in 0..<i { sb.swipeLeft(); sleep(1) }
             snap("4-\(size)-gallery")
