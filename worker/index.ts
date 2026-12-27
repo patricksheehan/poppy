@@ -5,6 +5,7 @@
 
 import { toRows } from '../core/departures.ts';
 import { createNearbyLoader } from '../core/nearby.ts';
+import { STATIONS } from '../core/stationList.ts';
 import { isEncodedStationId } from '../core/stations.ts';
 import type { StopGroup } from '../core/transitland.ts';
 import { MODES, type LatLon, type Mode } from '../core/types.ts';
@@ -200,6 +201,8 @@ export class TransitCache {
   private pending = new Map<string, Promise<Answer>>();
   private spending?: Promise<Spending | undefined>;
   private month?: Promise<Month>;
+  /** Listed stations that Transitland did not have, since this instance started. */
+  private gone = new Set<string>();
 
   constructor(state: DurableObjectState, env: Env) {
     this.storage = state.storage;
@@ -211,7 +214,10 @@ export class TransitCache {
       // For .github/workflows/quota.yml, which reports when the limit is reached.
       const { month, total } = await this.loadMonth();
       const limit = this.env.MONTHLY_REQUESTS;
-      return Response.json({ month, limit, limitReached: total >= limit });
+      // The rest tells whether core/stationList.ts is up to date.
+      return Response.json({
+        month, limit, limitReached: total >= limit, stations: STATIONS.length, gone: [...this.gone],
+      });
     }
     const { nearby, visitor } = await request.json<Question>();
     const { status, body } = await this.nearby(nearby, visitor);
@@ -233,7 +239,7 @@ export class TransitCache {
         if (path !== '/stops') updatedAt = Math.min(updatedAt, fetchedAt ?? updatedAt);
         return json;
       },
-    });
+    }, (id) => this.gone.add(id));
     try {
       const now = Date.now();
       const modes = (await load(here, wanted, stopsEach)).map(({ mode, stop, departures, others, error }) => ({

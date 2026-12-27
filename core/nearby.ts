@@ -26,9 +26,10 @@ class GoneError extends Error {}
 
 /**
  * Returns a function that loads the nearest stops and their departures. It
- * remembers the stops while you stay put, to save API requests.
+ * remembers the stops while you stay put, to save API requests. `onGone` hears of
+ * stations in the app's list that Transitland no longer has.
  */
-export function createNearbyLoader(access: Access) {
+export function createNearbyLoader(access: Access, onGone?: (stationId: string) => void) {
   const known = new Map<Mode, { at: LatLon; wanted: number; stops: StopGroup[] }>();
 
   /** Up to `wanted` stops that have departures, nearest first. If none do, just the nearest. */
@@ -84,7 +85,10 @@ export function createNearbyLoader(access: Access) {
     const lists = await Promise.all(
       stop.stopIds.map(async (id) => {
         const departures = await fetchDeparturesIfKnown(id, access, stop.platformIds?.[id]);
-        if (!departures && !/^\d+$/.test(id)) throw new GoneError(`${stop.name} is gone`);
+        if (!departures && !/^\d+$/.test(id)) {
+          onGone?.(id);
+          throw new GoneError(`${stop.name} is gone`);
+        }
         return departures ?? [];
       }),
     );

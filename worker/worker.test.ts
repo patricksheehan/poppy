@@ -241,6 +241,16 @@ test('built-in stations need no search, and are asked for by an id that lasts', 
   assert.equal(parse('/stops/f-sf~bay~area~rg%3Anope/departures'), undefined);
 });
 
+test('the status names listed stations that are gone', async () => {
+  globalThis.fetch = (async () => Response.json({ stops: [] })) as any;
+  const { get } = setUp();
+  assert.deepEqual((await (await get('/status')).json() as any).gone, []);
+  await get('/nearby?lat=37.7765&lon=-122.3945&modes=train');
+  const { stations, gone } = await (await get('/status')).json() as any;
+  assert.ok(stations > 500);
+  assert.deepEqual(gone, ['f-sf~bay~area~rg:mtc:caltrain-4th-&-king']);
+});
+
 test('expired answers are fetched again', async () => {
   const calls = fakeTransitland();
   const start = realNow();
@@ -285,7 +295,7 @@ test('the monthly limit is a hard cap that lasts until the next month', async ()
   const at = (time: string) => { Date.now = () => Date.parse(time); };
   at('2026-12-10T12:00:00Z');
   const { get, stored, cache } = setUp(true, { MONTHLY_REQUESTS: 2 });
-  const status = async () => (await get('/status')).json();
+  const status = async () => (({ stations, gone, ...rest }) => rest)(await (await get('/status')).json() as any);
   assert.deepEqual(await status(), { month: '2026-12', limit: 2, limitReached: false });
   await get(BUS);
   assert.equal(calls.length, 2);

@@ -95,7 +95,7 @@ Every push runs the checks. When they pass on `main`, `.github/workflows/ci.yml`
 
 #### Limits
 
-The server is not a way into Transitland: it only answers `/nearby`, with the next departures around one place, and `/status`, which says whether the monthly limit is reached. Other websites cannot use it, though scripts can ignore that. It also limits requests to Transitland, in `worker/wrangler.jsonc`: 10,000 a calendar month (UTC) as a hard cap, 1,000 a day in all, and 640 a day for each visitor, who may use them within an hour. Shared answers are free. Past a limit it gives answers up to 30 minutes old, and then says it is busy. To spread the month's requests evenly, lower the daily limit to about 320.
+The server is not a way into Transitland: it only answers `/nearby`, with the next departures around one place, and `/status`, which says whether the monthly limit is reached and whether its station list is up to date. Other websites cannot use it, though scripts can ignore that. It also limits requests to Transitland, in `worker/wrangler.jsonc`: 10,000 a calendar month (UTC) as a hard cap, 1,000 a day in all, and 640 a day for each visitor, who may use them within an hour. Shared answers are free. Past a limit it gives answers up to 30 minutes old, and then says it is busy. To spread the month's requests evenly, lower the daily limit to about 320.
 
 **Website**, to GitHub Pages. To set up, go to the repository's Settings > Pages and set Source to "GitHub Actions". You can add a custom domain on the same page, then run the workflow again so that links use it.
 
@@ -116,7 +116,7 @@ Until `EXPO_TOKEN` exists, the iOS step is skipped.
 
 `.github/workflows/stations.yml` makes the list again each Monday, with 1 or 2 requests to Transitland that the server's limit does not count. If it changed, it commits the new one to `main` and runs CI, which updates the server, the website and TestFlight. It stops with an error, and so an issue, if an agency has lost a fifth of its stations, which is more likely a broken feed. To make it yourself, run `TRANSITLAND_API_KEY=... node scripts/stations.ts`, with `--force` if so many really are gone.
 
-In between, when Transitland no longer knows a station in the list, Poppy looks up the stops nearby instead. Copies of the app with an older list still get the right stops from the server.
+In between, when Transitland no longer knows a station in the list, Poppy looks up the stops nearby instead. The server's `/status` lists such stations under `gone`. Copies of the app with an older list still get the right stops from the server.
 
 ### Monitoring
 
