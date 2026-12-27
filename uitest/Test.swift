@@ -1,0 +1,57 @@
+import XCTest
+final class Test: XCTestCase {
+    let sb = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    func snap(_ n: String) {
+        let d = XCUIScreen.main.screenshot().pngRepresentation
+        try? d.write(to: URL(fileURLWithPath: "/tmp/shots/\(n).png"))
+    }
+    func allow() {
+        for label in ["Allow While Using App", "Always Allow", "Allow", "OK"] {
+            let b = sb.alerts.buttons[label]
+            if b.waitForExistence(timeout: 2) { snap("alert-\(label)"); b.tap() }
+        }
+    }
+    func requests() -> Int {
+        ((try? String(contentsOfFile: "/tmp/wrangler.log", encoding: .utf8)) ?? "").components(separatedBy: "GET /nearby").count - 1
+    }
+    func refresh() {
+        let button = sb.buttons["Refresh departures"].firstMatch
+        XCTAssert(button.waitForExistence(timeout: 5), "no refresh button")
+        sleep(48) // past the server's 45 second cache
+        let before = requests()
+        button.tap(); for t in ["0", "2", "4", "7", "10"] {
+            snap("6-after-\(t)"); print("SNAP \(t) \(Date()) requests \(requests())")
+            usleep(2_500_000)
+        }
+        print("REQUESTS before \(before) after \(requests())")
+        XCTAssertGreaterThan(requests(), before)
+    }
+    func testWidget() {
+        let app = XCUIApplication(bundleIdentifier: "pjsheehan.Poppy")
+        app.launch(); allow(); sleep(12); snap("1-app")
+        XCUIDevice.shared.press(.home); sleep(2)
+        defer { refresh() }
+        for (i, size) in [(1, "medium")] {
+            sb.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.72)).press(forDuration: 2.5)
+            sleep(1); snap("2-\(size)-jiggle")
+            let menu = sb.buttons["Edit Home Screen"]
+            if menu.exists { menu.tap(); sleep(2) }
+            let edit = sb.buttons["Edit"]
+            if edit.waitForExistence(timeout: 3) { edit.tap(); sleep(1); sb.buttons["Add Widget"].firstMatch.tap() }
+            else if sb.buttons["Add Widget"].exists { sb.buttons["Add Widget"].firstMatch.tap() }
+            else { snap("fail-\(size)"); XCUIDevice.shared.press(.home); continue }
+            let search = sb.searchFields.firstMatch
+            XCTAssert(search.waitForExistence(timeout: 10)); search.tap(); search.typeText("Poppy"); sleep(2); snap("3-\(size)-search")
+            let cell = sb.collectionViews.cells.matching(NSPredicate(format: "label CONTAINS 'Poppy'")).firstMatch
+            if cell.waitForExistence(timeout: 5) { cell.tap() } else { sb.staticTexts["Poppy"].firstMatch.tap() }
+            sleep(3)
+            for _ in 0..<i { sb.swipeLeft(); sleep(1) }
+            snap("4-\(size)-gallery")
+            sb.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).firstMatch.tap(); sleep(2)
+            allow()
+            if sb.buttons["Done"].exists { sb.buttons["Done"].tap() }
+            allow(); sleep(15); snap("5-\(size)-home")
+            try? sb.debugDescription.write(toFile: "/tmp/shots/tree-\(size).txt", atomically: true, encoding: .utf8)
+        }
+    }
+}

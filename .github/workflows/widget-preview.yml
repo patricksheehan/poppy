@@ -1,0 +1,47 @@
+name: Widget preview (temporary)
+on: { push: { branches: [claude/kind-edison-bsaw35] } }
+permissions: { contents: read }
+jobs:
+  preview:
+    runs-on: macos-latest
+    timeout-minutes: 75
+    env: { EXPO_PUBLIC_SERVER_URL: "http://localhost:8787" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: xcodebuild -version; npm ci; npm ci --prefix worker
+      - run: |
+          P=targets/widget/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" $P
+          npx expo prebuild -p ios
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild -workspace ios/Poppy.xcworkspace -scheme Poppy -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -derivedDataPath dd \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= build > build.log 2>&1 \
+            || { grep -E "error:|BUILD FAILED" -A3 build.log | head -60; exit 1; }
+          grep -E "targets/widget.*warning" build.log | sort -u | head -20 || true
+          find dd/Build/Products -name "*.appex"
+      - name: Try it
+        run: |
+          cd worker; (npx wrangler dev --port 8787 --var TRANSITLAND_API_KEY:x --var TRANSITLAND_URL:https://poppy-api.poppy-transit.workers.dev > /tmp/wrangler.log 2>&1 &) ; cd ..
+          sleep 15; curl -s "localhost:8787/nearby?lat=37.7648&lon=-122.4204" | head -c 400; echo
+          mkdir -p /tmp/shots; brew install xcodegen
+          UDID=$(xcrun simctl list devices available -j | jq -r '[.devices[][]|select(.name|test("^iPhone [0-9]+ Pro$"))][-1].udid'); echo $UDID
+          xcrun simctl boot $UDID; xcrun simctl bootstatus $UDID
+          xcrun simctl location $UDID set 37.7648,-122.4204
+          xcrun simctl install $UDID dd/Build/Products/Release-iphonesimulator/Poppy.app
+          cd uitest; xcodegen
+          xcodebuild test -project UITest.xcodeproj -scheme UITest -destination id=$UDID 2>&1 | tail -60 || true
+          cd ..; cat /tmp/wrangler.log | tail -40
+          xcrun simctl spawn $UDID log show --last 10m --style compact --predicate 'process == "PoppyWidget"' | grep -E "chrono:timeline|CoreLocation|fatal|Fatal" | tail -60 || true
+      - name: Print shots
+        if: always()
+        run: |
+          cd /tmp/shots
+          for f in *.png; do
+            sips -Z 1000 -s format jpeg -s formatOptions 60 "$f" --out s.jpg > /dev/null
+            echo "SHOT $f $(base64 -i s.jpg | tr -d '\n')"
+          done

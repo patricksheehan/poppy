@@ -1,0 +1,13 @@
+name: UITest
+options: { bundleIdPrefix: test.poppy }
+targets:
+  UITest:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [Test.swift]
+    settings: { GENERATE_INFOPLIST_FILE: YES, CODE_SIGN_IDENTITY: "-" }
+schemes:
+  UITest:
+    build: { targets: { UITest: all } }
+    test: { targets: [UITest] }
