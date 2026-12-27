@@ -91,6 +91,10 @@ test('nearby answers with every mode in order, ready to show', async () => {
   ]);
   assert.equal(modes[2].error, 'Transitland returned an error');
 
+  const some = await (await get('/nearby?lat=37.7648&lon=-122.4214&modes=bus,subway')).json() as any;
+  assert.deepEqual(some.modes.map((m: any) => m.mode), ['subway', 'bus']); // in the usual order
+  assert.equal((await get('/nearby?lat=37.7648&lon=-122.4214&modes=boat')).status, 404);
+
   assert.equal((await get('/nearby?lat=91&lon=0')).status, 404);
   assert.equal((await get('/nearby')).status, 404);
   globalThis.fetch = (async () => new Response('', { status: 429 })) as any;

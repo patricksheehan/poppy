@@ -20,9 +20,9 @@ const MAX_STOPS_TRIED = 3;
 
 /**
  * Returns a function that loads the nearest stop and its departures for each
- * mode. It remembers the stops while you stay put, to save API requests.
+ * of `modes`. It remembers the stops while you stay put, to save API requests.
  */
-export function createNearbyLoader(access: Access) {
+export function createNearbyLoader(access: Access, modes: Mode[] = MODES) {
   const known = new Map<Mode, { at: LatLon; stop: StopGroup }>();
 
   async function loadMode(mode: Mode, here: LatLon): Promise<NearbyMode> {
@@ -53,7 +53,7 @@ export function createNearbyLoader(access: Access) {
   /** One mode failing does not hide the others. Throws only if all of them fail. */
   return async function load(here: LatLon): Promise<NearbyMode[]> {
     const results = await Promise.all(
-      MODES.map((mode) =>
+      modes.map((mode) =>
         loadMode(mode, here).catch(
           (e): NearbyMode => ({ mode, departures: [], error: String(e?.message ?? e) }),
         ),

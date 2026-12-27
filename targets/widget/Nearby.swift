@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-enum Mode: String, Codable {
+enum Mode: String, Codable, CaseIterable {
     case lightRail, subway, train, bus
 
     var label: String {
@@ -107,11 +107,18 @@ struct Saved: Codable {
     var nearby: Nearby
     var date: Date
     var place: Place?
+    var modes: [Mode]
 
     private static let key = "nearby"
 
-    static func load() -> Saved? {
-        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) }
+    /// Nil when the last answer was for another place, or lacks one of `modes`.
+    static func load(place: Place?, modes: [Mode]) -> Saved? {
+        guard let data = UserDefaults.standard.data(forKey: key),
+              var saved = try? JSONDecoder().decode(Saved.self, from: data),
+              saved.place == place, Set(modes).isSubset(of: saved.modes)
+        else { return nil }
+        saved.nearby.modes.removeAll { !modes.contains($0.mode) }
+        return saved
     }
 
     func store() {

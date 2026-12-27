@@ -5,12 +5,34 @@ import WidgetKit
 @main
 struct PoppyWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "PoppyWidget", provider: Provider()) { entry in
+        AppIntentConfiguration(kind: "PoppyWidget", intent: ModesIntent.self, provider: Provider()) { entry in
             EntryView(entry: entry)
         }
         .configurationDisplayName("Departures")
         .description("The next light rail, subway, train and bus near you.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+    }
+}
+
+/// The choices under Edit Widget. Each widget has its own.
+struct ModesIntent: WidgetConfigurationIntent {
+    static let title: LocalizedStringResource = "Departures"
+    static let description = IntentDescription("Fewer kinds load faster and leave room for more of each.")
+
+    @Parameter(title: "Light rail", default: true) var lightRail: Bool
+    @Parameter(title: "Subway", default: true) var subway: Bool
+    @Parameter(title: "Train", default: true) var train: Bool
+    @Parameter(title: "Bus", default: true) var bus: Bool
+
+    var modes: [Mode] {
+        Mode.allCases.filter {
+            switch $0 {
+            case .lightRail: lightRail
+            case .subway: subway
+            case .train: train
+            case .bus: bus
+            }
+        }
     }
 }
 

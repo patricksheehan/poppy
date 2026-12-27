@@ -20,7 +20,7 @@ struct Problem: Error {
     var text: String
 }
 
-struct Provider: TimelineProvider {
+struct Provider: AppIntentTimelineProvider {
     /// How long to count down from one answer. After this it is too old to trust.
     private static let usableMinutes = 60
     /// Each refresh costs about 7 requests of the server's monthly quota.
@@ -31,24 +31,27 @@ struct Provider: TimelineProvider {
 
     func placeholder(in context: Context) -> Entry { .sample(at: .now) }
 
-    func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
-        if context.isPreview { return completion(.sample(at: .now)) }
-        Task { completion(await loadTimeline().entries[0]) }
+    func snapshot(for intent: ModesIntent, in context: Context) async -> Entry {
+        if context.isPreview { return .sample(at: .now) }
+        return await timeline(for: intent, in: context).entries[0]
     }
 
-    func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
-        Task { completion(await loadTimeline()) }
-    }
-
-    private func loadTimeline() async -> Timeline<Entry> {
+    func timeline(for intent: ModesIntent, in context: Context) async -> Timeline<Entry> {
+        let modes = intent.modes
+        if modes.isEmpty {
+            return Timeline(
+                entries: [Entry(date: .now, content: .message("Choose what to show: touch and hold, then tap Edit Widget."))],
+                policy: .never
+            )
+        }
         let settings = Settings.load()
         do {
-            let nearby = try await fetch(settings)
-            let saved = Saved(nearby: nearby, date: .now, place: settings.place)
+            let nearby = try await fetch(modes, settings)
+            let saved = Saved(nearby: nearby, date: .now, place: settings.place, modes: modes)
             saved.store()
             return timeline(saved, refreshAfter: Self.refreshMinutes)
         } catch {
-            if let saved = Saved.load(), saved.place == settings.place, saved.date.addingTimeInterval(Double(Self.usableMinutes) * 60) > .now {
+            if let saved = Saved.load(place: settings.place, modes: modes), saved.date.addingTimeInterval(Double(Self.usableMinutes) * 60) > .now {
                 return timeline(saved, refreshAfter: Self.retryMinutes)
             }
             let text = (error as? Problem)?.text ?? "Could not load departures."
@@ -73,7 +76,7 @@ struct Provider: TimelineProvider {
         return Timeline(entries: entries, policy: .after(now.addingTimeInterval(minutes * 60)))
     }
 
-    private func fetch(_ settings: Settings) async throws -> Nearby {
+    private func fetch(_ modes: [Mode], _ settings: Settings) async throws -> Nearby {
         guard let server = settings.serverUrl else { throw Problem(text: "Open Poppy once to set up this widget.") }
         let here: CLLocationCoordinate2D
         if let place = settings.place {
@@ -85,6 +88,7 @@ struct Provider: TimelineProvider {
         let url = server.appending(path: "nearby").appending(queryItems: [
             URLQueryItem(name: "lat", value: String(format: "%.4f", here.latitude)),
             URLQueryItem(name: "lon", value: String(format: "%.4f", here.longitude)),
+            URLQueryItem(name: "modes", value: modes.map(\.rawValue).joined(separator: ",")),
         ])
         let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         let (data, response) = try await URLSession.shared.data(for: request)
