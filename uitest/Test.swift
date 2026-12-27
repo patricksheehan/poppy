@@ -6,9 +6,12 @@ final class Test: XCTestCase {
         try? d.write(to: URL(fileURLWithPath: "/tmp/shots/\(n).png"))
     }
     func allow() {
-        for label in ["Allow While Using App", "Always Allow", "Allow", "OK"] {
-            let b = sb.alerts.buttons[label]
-            if b.waitForExistence(timeout: 2) { snap("alert-\(label)"); b.tap() }
+        let labels = ["Allow While Using App", "Always Allow", "Allow", "OK"]
+        for _ in 0..<3 { // slow simulators show these late
+            guard sb.alerts.firstMatch.waitForExistence(timeout: 25) else { return }
+            for label in labels where sb.alerts.buttons[label].exists {
+                snap("alert-\(label)"); print("ALERT \(label)"); sb.alerts.buttons[label].tap(); sleep(2); break
+            }
         }
     }
     func requests() -> Int {
@@ -38,7 +41,7 @@ final class Test: XCTestCase {
             s.coordinate(withNormalizedOffset: .init(dx: 0.92, dy: 0.5)).tap(); sleep(2)
             print("SWITCH \(name) now \(String(describing: s.value))")
         }
-        snap("8-options-off"); XCUIDevice.shared.press(.home); sleep(15); snap("9-two-modes")
+        snap("8-options-off"); XCUIDevice.shared.press(.home); sleep(25); snap("9-two-modes")
     }
     func testWidget() {
         let app = XCUIApplication(bundleIdentifier: "pjsheehan.Poppy")

@@ -33,6 +33,7 @@ jobs:
           xcrun simctl boot $UDID; xcrun simctl bootstatus $UDID
           xcrun simctl location $UDID set 37.7648,-122.4204
           xcrun simctl install $UDID dd/Build/Products/Release-iphonesimulator/Poppy.app
+          xcrun simctl privacy $UDID grant location pjsheehan.Poppy
           cd uitest; xcodegen
           xcodebuild test -project UITest.xcodeproj -scheme UITest -destination id=$UDID 2>&1 | tail -60 || true
           cd ..; cat /tmp/wrangler.log | tail -40
