@@ -1,7 +1,7 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -126,7 +126,7 @@ function Departures({ apiKey, demo, place, onChangePlace, onChangeKey }: Departu
           <Text style={[text, styles.footerText]}>
             {demo ? 'Made-up times, not real departures' : `Updated ${ago(now - updatedAt)}`}
             {'\n'}
-            <Text style={styles.scheduled}>Gray times are from the timetable, not live</Text>
+            <Text style={styles.scheduled}>Red underlined times</Text> are from the timetable, not live
           </Text>
         )}
         {(demo || !SERVER_URL) && (
@@ -184,10 +184,10 @@ function DepartureRow({ row, now }: { row: Row; now: number }) {
       </Text>
       <Text style={[text, styles.times]}>
         {row.departures.map((d, i) => (
-          <Text key={i} style={!d.realtime && styles.scheduled}>
+          <Fragment key={i}>
             {i > 0 && ', '}
-            {minutesUntil(d.time, now)}
-          </Text>
+            <Text style={!d.realtime && styles.scheduled}>{minutesUntil(d.time, now)}</Text>
+          </Fragment>
         ))}
       </Text>
     </View>
@@ -224,7 +224,7 @@ const styles = StyleSheet.create({
   swatch: { width: 5, alignSelf: 'stretch', borderRadius: 2 },
   destination: { flex: 1 },
   times: { textAlign: 'right' },
-  scheduled: { color: colors.gray },
+  scheduled: { color: colors.red, textDecorationLine: 'underline' },
   empty: { color: colors.gray, fontSize: 15 },
   footer: { padding: 8, gap: 6, alignItems: 'center' },
   footerLinks: { flexDirection: 'row', gap: 24 },

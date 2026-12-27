@@ -3,6 +3,7 @@ export const colors = {
   divider: '#0B4250',
   orange: '#FA8205',
   violet: '#9CA0EC', // the old solarized violet, lightened to be readable
+  red: '#FF6666',
   gray: '#93A1A1',
 };
 
