@@ -9,20 +9,23 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { availableModes, toggleHidden, toggleSelected, type Choice } from '../core/choice.ts';
 import { minutesUntil, toRows, type Row } from '../core/departures.ts';
 import type { Place } from '../core/geocode.ts';
 import type { NearbyMode } from '../core/nearby.ts';
-import type { Mode } from '../core/types.ts';
+import { MODES, type Mode } from '../core/types.ts';
 import { AddressForm } from './AddressForm';
 import { PRIVACY_URL, SERVER_URL, TRANSITLAND_TERMS_URL } from './config';
 import { KeyForm } from './KeyForm';
 import { ModeIcon } from './ModeIcon';
 import { colors, text } from './theme';
 import { useApiKey } from './useApiKey';
+import { useChoice } from './useChoice';
 import { useNearby } from './useNearby';
 import { usePlace } from './usePlace';
 import { useWidget } from './widget';
@@ -34,16 +37,22 @@ const MODE_LABELS: Record<Mode, string> = {
   bus: 'Bus',
 };
 
+// For the selected mode. Each stop costs about 2 requests, so they load a few at a time.
+const STOPS_AT_A_TIME = 3;
+const MAX_STOPS = 12;
+
 export default function App() {
   const [fontsReady, fontError] = useFonts({
     RobotoMono: require('../assets/RobotoMono-Regular.ttf'),
   });
   const { apiKey, saveApiKey } = useApiKey();
   const { place, savePlace } = usePlace();
+  const { choice, saveChoice } = useChoice();
   useWidget(place);
   const [demo, setDemo] = useState(process.env.EXPO_PUBLIC_DEMO === '1');
   const ready =
     (fontsReady || fontError) &&
+    choice !== undefined &&
     (demo || (place !== undefined && (SERVER_URL || apiKey !== undefined)));
   if (!ready) return <View style={styles.screen} />;
 
@@ -56,6 +65,8 @@ export default function App() {
             apiKey={apiKey ?? ''}
             demo={demo}
             place={place ?? null}
+            choice={choice}
+            onChangeChoice={saveChoice}
             onChangePlace={savePlace}
             onChangeKey={() => {
               setDemo(false);
@@ -76,16 +87,25 @@ interface DeparturesProps {
   apiKey: string;
   demo: boolean;
   place: Place | null;
+  choice: Choice;
+  onChangeChoice: (choice: Choice) => void;
   onChangePlace: (place: Place | null) => void;
   onChangeKey: () => void;
 }
 
-function Departures({ apiKey, demo, place, onChangePlace, onChangeKey }: DeparturesProps) {
-  const { modes, updatedAt, error, locationFailed, loading, now, refresh } = useNearby(
+function Departures(props: DeparturesProps) {
+  const { apiKey, demo, place, choice, onChangeChoice, onChangePlace, onChangeKey } = props;
+  const { selected } = choice;
+  const [more, setMore] = useState<{ mode: Mode; stops: number }>();
+  const stops = more && more.mode === selected ? more.stops : STOPS_AT_A_TIME;
+  const { nearby, complete, updatedAt, error, locationFailed, loading, now, refresh } = useNearby(
     apiKey,
     demo,
     place,
+    selected ? [selected] : availableModes(choice),
+    selected ? stops : 1,
   );
+  const mayHaveMore = selected && complete && nearby?.length === stops && stops < MAX_STOPS;
   const [enteringAddress, setEnteringAddress] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
   const showForm = !demo && (enteringAddress || locationFailed);
@@ -96,12 +116,20 @@ function Departures({ apiKey, demo, place, onChangePlace, onChangeKey }: Departu
   };
   return (
     <>
+      <ModeButtons
+        choice={choice}
+        onPress={(mode) => {
+          setMore(undefined);
+          onChangeChoice(toggleSelected(choice, mode));
+        }}
+      />
       <ScrollView
+        key={selected ?? 'all'} // starts at the top
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
-            refreshing={loading && modes !== undefined}
+            refreshing={loading && complete}
             onRefresh={refresh}
             tintColor={colors.orange}
           />
@@ -109,14 +137,30 @@ function Departures({ apiKey, demo, place, onChangePlace, onChangeKey }: Departu
       >
         {error && <Text style={[text, styles.error]}>{error}</Text>}
         {showForm && <AddressForm onChoose={changePlace} />}
-        {!modes && !error && !showForm && <ActivityIndicator color={colors.orange} style={styles.spinner} />}
-        {modes?.map((m) => (
-          <ModeSection key={m.mode} nearby={m} now={now} />
+        {!nearby && !error && !showForm && <ActivityIndicator color={colors.orange} style={styles.spinner} />}
+        {nearby?.map((n) => (
+          <StopSection
+            key={`${n.mode} ${n.stop?.stopIds[0]}`}
+            nearby={n}
+            now={now}
+            showIcon={!selected}
+          />
         ))}
+        {nearby && !complete && loading && <ActivityIndicator color={colors.orange} />}
+        {mayHaveMore && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setMore({ mode: selected, stops: stops + STOPS_AT_A_TIME })}
+            style={styles.moreStops}
+          >
+            <Text style={[text, styles.moreStopsText]}>More stops</Text>
+          </Pressable>
+        )}
       </ScrollView>
       <View style={styles.footer}>
         {showInfo && (
           <>
+            <ModeSwitches choice={choice} onChange={onChangeChoice} />
             {!demo && place && (
               <Text style={[text, styles.footerText]}>Near {place.label}</Text>
             )}
@@ -165,6 +209,58 @@ function Departures({ apiKey, demo, place, onChangePlace, onChangeKey }: Departu
   );
 }
 
+/** Pressing one shows only that mode, and pressing it again shows all of them. */
+function ModeButtons({ choice, onPress }: { choice: Choice; onPress: (mode: Mode) => void }) {
+  const { selected } = choice;
+  return (
+    <View style={styles.modeButtons}>
+      {availableModes(choice).map((mode) => (
+        <Pressable
+          key={mode}
+          accessibilityRole="button"
+          accessibilityLabel={`Only ${MODE_LABELS[mode].toLowerCase()}`}
+          aria-selected={mode === selected}
+          onPress={() => onPress(mode)}
+          style={[
+            styles.modeButton,
+            mode === selected && styles.modeButtonSelected,
+            selected && mode !== selected && styles.modeButtonOff,
+          ]}
+        >
+          <ModeIcon mode={mode} size={26} color={mode === selected ? colors.background : colors.orange} />
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+/** For modes that someone never uses. */
+function ModeSwitches({ choice, onChange }: { choice: Choice; onChange: (choice: Choice) => void }) {
+  const available = availableModes(choice);
+  return (
+    <View style={styles.switches}>
+      {MODES.map((mode) => {
+        const on = available.includes(mode);
+        return (
+          <View key={mode} style={styles.switchRow}>
+            <ModeIcon mode={mode} size={24} color={colors.violet} />
+            <Text style={[text, styles.switchLabel]}>{MODE_LABELS[mode]}</Text>
+            <Switch
+              accessibilityLabel={`Show ${MODE_LABELS[mode].toLowerCase()}`}
+              value={on}
+              disabled={on && available.length === 1}
+              onValueChange={() => onChange(toggleHidden(choice, mode))}
+              trackColor={{ true: colors.orange, false: colors.divider }}
+              thumbColor="#FFFFFF"
+              {...WEB_SWITCH}
+            />
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 /** Opens `url`, or else calls `onPress`. */
 function FooterLink({ label, ...action }: { label: string } & ({ onPress: () => void } | { url: string })) {
   const isLink = 'url' in action;
@@ -179,14 +275,20 @@ function FooterLink({ label, ...action }: { label: string } & ({ onPress: () => 
   );
 }
 
-function ModeSection({ nearby, now }: { nearby: NearbyMode; now: number }) {
+interface StopSectionProps {
+  nearby: NearbyMode;
+  now: number;
+  showIcon: boolean;
+}
+
+function StopSection({ nearby, now, showIcon }: StopSectionProps) {
   const { mode, stop, departures, error } = nearby;
   const label = MODE_LABELS[mode];
   const rows = toRows(departures, now);
   return (
     <View style={styles.section}>
       <View style={styles.header}>
-        <ModeIcon mode={mode} label={label} />
+        {showIcon && <ModeIcon mode={mode} label={label} />}
         <View style={styles.headerText}>
           <Text style={[text, styles.stopName]} accessibilityRole="header">
             {stop?.name ?? label}
@@ -237,9 +339,42 @@ function ago(ms: number): string {
   return minutes < 1 ? 'just now' : `${minutes} min ago`;
 }
 
+// On the web the knob is teal without this. Phones ignore it.
+const WEB_SWITCH: object = { activeThumbColor: '#FFFFFF' };
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: 20, gap: 32, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  modeButtons: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: 20,
+    paddingVertical: 8,
+    width: '100%',
+    maxWidth: 640,
+    alignSelf: 'center',
+  },
+  modeButton: {
+    flex: 1,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.button,
+  },
+  modeButtonSelected: { backgroundColor: colors.orange },
+  modeButtonOff: { opacity: 0.55 },
+  moreStops: {
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.button,
+  },
+  moreStopsText: { color: colors.orange },
+  switches: { width: '100%', maxWidth: 290 },
+  switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
+  switchLabel: { flex: 1, fontSize: 15 },
   error: { color: colors.orange },
   spinner: { marginTop: 80 },
   section: { gap: 4 },

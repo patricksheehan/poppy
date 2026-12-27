@@ -11,21 +11,27 @@ const ICONS = {
   bus: 'bus',
 } as const satisfies Record<Exclude<Mode, 'train'>, string>;
 
-const SIZE = 32;
+interface ModeIconProps {
+  mode: Mode;
+  /** Leave out when something around it already says it. */
+  label?: string;
+  size?: number;
+  color?: string;
+}
 
-export function ModeIcon({ mode, label }: { mode: Mode; label: string }) {
+export function ModeIcon({ mode, label, size = 32, color = colors.orange }: ModeIconProps) {
   // The icon font has no train seen from the side.
   if (mode === 'train') {
     return (
       <Image
         source={require('../assets/train.png')}
-        style={{ width: SIZE, height: SIZE }}
-        tintColor={colors.orange}
+        style={{ width: size, height: size }}
+        tintColor={color}
         accessibilityLabel={label}
       />
     );
   }
   return (
-    <MaterialCommunityIcons name={ICONS[mode]} size={SIZE} color={colors.orange} accessibilityLabel={label} />
+    <MaterialCommunityIcons name={ICONS[mode]} size={size} color={color} accessibilityLabel={label} />
   );
 }

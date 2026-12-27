@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { parseBartDepartures } from '../core/bart.ts';
+import { availableModes, parseChoice, toggleHidden, toggleSelected } from '../core/choice.ts';
 import { minutesUntil, toRows } from '../core/departures.ts';
 import { fetch511Departures } from '../core/fiveEleven.ts';
 import { findPlaces, parsePlaces } from '../core/geocode.ts';
 import { createNearbyLoader } from '../core/nearby.ts';
 import { modeOf, parseTransitlandDepartures, groupStops, placeKey } from '../core/transitland.ts';
-import type { Departure } from '../core/types.ts';
+import type { Departure, Mode } from '../core/types.ts';
 
 const NOW = Date.parse('2026-12-27T20:00:00Z');
 const HERE = { lat: 37.7648, lon: -122.4214 };
@@ -233,4 +234,65 @@ test('addresses: labels are readable and duplicates are dropped', () => {
 test('addresses: a failed search does not blame an API key', async () => {
   globalThis.fetch = async () => new Response('', { status: 403 });
   await assert.rejects(findPlaces('x'), /Address search is not working/);
+});
+
+test('nearby: several stops of one mode skip corners with the same lines, and look wider', async () => {
+  const lines = (...ids: number[]) => ({ route_stops: ids.map((id) => ({ route: { id, route_type: 3 } })) });
+  const near = [
+    rawStop(1, 'A & B', 37.7648, -122.4214, lines(14, 49)),
+    rawStop(2, 'A & C', 37.7668, -122.4214, lines(14)), // nothing new
+    rawStop(3, 'A & D', 37.7688, -122.4214, lines(90)), // idle
+  ];
+  const far = [rawStop(4, 'A & E', 37.7708, -122.4214, lines(22)), rawStop(5, 'A & F', 37.7728, -122.4214, lines(33))];
+  let searches = 0;
+  const asked: string[] = [];
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    const id = /stops\/(\d+)\//.exec(url.pathname)?.[1];
+    if (id) {
+      asked.push(id);
+      return Response.json({ stops: [{ departures: id === '3' ? [] : [rawDeparture('a', 3)] }] });
+    }
+    searches++;
+    assert.equal(url.searchParams.get('include_routes'), 'true');
+    return Response.json({ stops: url.searchParams.get('radius') === '400' ? near : [...near, ...far] });
+  };
+  const load = createNearbyLoader({ apiKey: 'key' });
+  const names = async (stops: number) => (await load(HERE, ['bus'], stops)).map((n) => n.stop?.name);
+  assert.deepEqual(await names(3), ['A & B', 'A & E', 'A & F']);
+  assert.ok(!asked.includes('2'));
+  assert.equal(searches, 2);
+  assert.deepEqual(await names(1), ['A & B']);
+  assert.deepEqual(await names(2), ['A & B', 'A & E']);
+  assert.equal(searches, 2); // remembered
+});
+
+test('nearby: nearby stations are all shown, even on the same line', async () => {
+  const line = { route_stops: [{ route: { id: 1, route_type: 1 } }] };
+  globalThis.fetch = async (input) =>
+    String(input).includes('/departures')
+      ? Response.json({ stops: [{ departures: [rawDeparture('a', 1)] }] })
+      : Response.json({ stops: [rawStop(1, 'A', 37.765, -122.42, line), rawStop(2, 'B', 37.775, -122.42, line)] });
+  assert.equal((await createNearbyLoader({ apiKey: 'key' })(HERE, ['subway'], 2)).length, 2);
+});
+
+test('choice: selecting toggles, and one mode always stays', () => {
+  const all = parseChoice(null);
+  const bus = toggleSelected(all, 'bus');
+  assert.deepEqual(bus, { selected: 'bus', hidden: [] });
+  assert.deepEqual(toggleSelected(bus, 'bus'), all);
+  assert.deepEqual(toggleHidden(bus, 'bus'), { hidden: ['bus'] }); // no longer selected
+  assert.deepEqual(toggleHidden(bus, 'train'), { selected: 'bus', hidden: ['train'] });
+  assert.deepEqual(availableModes(toggleHidden(all, 'train')), ['lightRail', 'subway', 'bus']);
+  const last = { hidden: ['lightRail', 'subway', 'train'] as Mode[] };
+  assert.equal(toggleHidden(last, 'bus'), last);
+  assert.deepEqual(toggleHidden(last, 'train'), { hidden: ['lightRail', 'subway'] });
+});
+
+test('choice: bad or contradictory storage is ignored', () => {
+  for (const bad of ['', 'x', 'null', '[]', '{"hidden":3}', '{"selected":"boat","hidden":["boat"]}',
+    '{"hidden":["lightRail","subway","train","bus"]}']) {
+    assert.deepEqual(parseChoice(bad), { hidden: [] }, bad);
+  }
+  assert.deepEqual(parseChoice('{"selected":"bus","hidden":["bus"]}'), { hidden: ['bus'] });
 });

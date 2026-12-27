@@ -8,6 +8,7 @@ struct Entry: TimelineEntry {
     }
 
     var date: Date
+    var choice = Choice()
     var content: Content
 
     static func sample(at now: Date) -> Entry {
@@ -37,46 +38,44 @@ struct Provider: AppIntentTimelineProvider {
     }
 
     func timeline(for intent: ModesIntent, in context: Context) async -> Timeline<Entry> {
-        let modes = intent.modes
-        if modes.isEmpty {
-            return Timeline(
-                entries: [Entry(date: .now, content: .message("Choose what to show: touch and hold, then tap Edit Widget."))],
-                policy: .never
-            )
-        }
+        let choice = Choice.load()
+        let modes = choice.shown
         let settings = Settings.load()
         do {
-            let nearby = try await fetch(modes, settings)
+            let nearby = try await fetch(modes, stopsEach: choice.selected == nil ? 1 : Self.stops(in: context.family), settings)
             let saved = Saved(nearby: nearby, date: .now, place: settings.place, modes: modes)
             saved.store()
-            return timeline(saved, refreshAfter: Self.refreshMinutes)
+            return timeline(saved, choice, refreshAfter: Self.refreshMinutes)
         } catch {
             if let saved = Saved.load(place: settings.place, modes: modes), saved.date.addingTimeInterval(Double(Self.usableMinutes) * 60) > .now {
-                return timeline(saved, refreshAfter: Self.retryMinutes)
+                return timeline(saved, choice, refreshAfter: Self.retryMinutes)
             }
             let text = (error as? Problem)?.text ?? "Could not load departures."
             return Timeline(
-                entries: [Entry(date: .now, content: .message(text))],
+                entries: [Entry(date: .now, choice: choice, content: .message(text))],
                 policy: .after(.now.addingTimeInterval(Self.retryMinutes * 60))
             )
         }
     }
 
+    /// How many stops of one mode fit. The server gives at most 4.
+    private static func stops(in family: WidgetFamily) -> Int { family == .systemLarge ? 4 : 2 }
+
     /// One entry a minute, so the countdown runs without asking the server again.
-    private func timeline(_ saved: Saved, refreshAfter minutes: Double) -> Timeline<Entry> {
+    private func timeline(_ saved: Saved, _ choice: Choice, refreshAfter minutes: Double) -> Timeline<Entry> {
         let now = Date.now
         let end = saved.date.addingTimeInterval(Double(Self.usableMinutes) * 60)
         var entries = stride(from: now, to: end, by: 60).map { date in
             let modes = saved.nearby.upcoming(at: date)
-            return Entry(date: date, content: modes.isEmpty
+            return Entry(date: date, choice: choice, content: modes.isEmpty
                 ? .message("No departures nearby in the next 2 hours.")
                 : .departures(modes, updated: saved.date))
         }
-        entries.append(Entry(date: end, content: .message("These times are out of date.")))
+        entries.append(Entry(date: end, choice: choice, content: .message("These times are out of date.")))
         return Timeline(entries: entries, policy: .after(now.addingTimeInterval(minutes * 60)))
     }
 
-    private func fetch(_ modes: [Mode], _ settings: Settings) async throws -> Nearby {
+    private func fetch(_ modes: [Mode], stopsEach: Int, _ settings: Settings) async throws -> Nearby {
         guard let server = settings.serverUrl else { throw Problem(text: "Open Poppy once to set up this widget.") }
         let here: CLLocationCoordinate2D
         if let place = settings.place {
@@ -89,6 +88,7 @@ struct Provider: AppIntentTimelineProvider {
             URLQueryItem(name: "lat", value: String(format: "%.4f", here.latitude)),
             URLQueryItem(name: "lon", value: String(format: "%.4f", here.longitude)),
             URLQueryItem(name: "modes", value: modes.map(\.rawValue).joined(separator: ",")),
+            URLQueryItem(name: "stops", value: String(stopsEach)),
         ])
         let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         let (data, response) = try await URLSession.shared.data(for: request)

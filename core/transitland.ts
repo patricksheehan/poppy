@@ -56,16 +56,23 @@ export interface StopGroup {
   name: string;
   distanceMeters: number;
   stopIds: string[];
+  /** Its lines of this mode. Empty unless findStops was asked for several stops. */
+  routeIds: string[];
 }
 
-/** Nearest first. */
+/**
+ * Nearest first. Searches wider until there are `wanted`, and then leaves out street
+ * stops that only repeat the lines of nearer ones, e.g. the next corner.
+ */
 export async function findStops(
   here: LatLon,
   mode: Mode,
   access: Access,
+  wanted = 1,
 ): Promise<StopGroup[]> {
+  let groups: StopGroup[] = [];
   for (const radius of SEARCH_RADII[mode]) {
-    const params = {
+    const params: Params = {
       lat: String(here.lat),
       lon: String(here.lon),
       radius: String(radius),
@@ -73,10 +80,21 @@ export async function findStops(
       // Results are not in distance order, so a truncated page could miss the nearest.
       limit: '1000',
     };
-    const groups = groupStops((await get('/stops', params, access)).stops ?? [], here, mode);
-    if (groups.length > 0) return groups;
+    if (wanted > 1) params.include_routes = 'true';
+    groups = groupStops((await get('/stops', params, access)).stops ?? [], here, mode);
+    if (wanted > 1 && (mode === 'bus' || mode === 'lightRail')) groups = withNewLines(groups);
+    if (groups.length >= wanted) break;
   }
-  return [];
+  return groups;
+}
+
+function withNewLines(groups: StopGroup[]): StopGroup[] {
+  const seen = new Set<string>();
+  return groups.filter(({ routeIds }) => {
+    const isNew = routeIds.length === 0 || routeIds.some((id) => !seen.has(id));
+    routeIds.forEach((id) => seen.add(id));
+    return isNew;
+  });
 }
 
 const SAME_PLACE_METERS = 150; // when the names match
@@ -92,12 +110,16 @@ export function groupStops(rawStops: any[], here: LatLon, mode: Mode): StopGroup
     if (!coords) continue;
     const at = { lat: coords[1], lon: coords[0] };
     const feed = raw.feed_version?.feed?.onestop_id ?? '';
+    const routeIds = (raw.route_stops ?? [])
+      .filter((r: any) => modeOf(r.route?.route_type) === mode)
+      .map((r: any) => String(r.route.id));
     byId.set(String(place.id), {
       id: String(place.id),
       name: riderName(place.stop_name ?? raw.stop_name ?? '', feed),
       feed,
       at,
       distance: distanceMeters(here, at),
+      routeIds: [...(byId.get(String(place.id))?.routeIds ?? []), ...routeIds], // of every platform
     });
   }
   let left = [...byId.values()].sort((a, b) => a.distance - b.distance);
@@ -119,11 +141,13 @@ export function groupStops(rawStops: any[], here: LatLon, mode: Mode): StopGroup
           distanceMeters(s.at, nearest.at) <= (sameName(s) ? SAME_PLACE_METERS : ADJACENT_METERS),
       )
       .sort((a, b) => Number(sameName(b)) - Number(sameName(a)));
+    const used = members.slice(0, MAX_STOPS_PER_GROUP);
     groups.push({
       mode,
       name: nearest.name,
       distanceMeters: nearest.distance,
-      stopIds: members.slice(0, MAX_STOPS_PER_GROUP).map((s) => s.id),
+      stopIds: used.map((s) => s.id),
+      routeIds: [...new Set(used.flatMap((s) => s.routeIds))],
     });
     left = left.filter((s) => !members.includes(s));
   }
@@ -136,6 +160,7 @@ interface Candidate {
   feed: string;
   at: LatLon;
   distance: number;
+  routeIds: string[];
 }
 
 /** "Mission St & 16th St" and "16th Street / Mission" give the same key. */

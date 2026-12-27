@@ -16,6 +16,7 @@ export interface Env {
 
 const TRANSITLAND = 'https://transit.land/api/v2/rest';
 const MAX_RADIUS_METERS = 25_000; // the widest search the app makes
+const MAX_NEARBY_STOPS = 4; // as many as fit in the widget
 
 interface Lookup {
   /** Path and query to ask Transitland for. Also the cache key. */
@@ -26,11 +27,13 @@ interface Lookup {
 interface Nearby {
   here: LatLon;
   modes: Mode[];
+  stopsEach: number;
 }
 
 /**
  * `/nearby?lat=&lon=` is everything the iOS widget shows, in one small answer.
  * `&modes=subway,bus` limits it to those, which is faster and costs fewer requests.
+ * `&modes=bus&stops=3` gives several stops, which takes a single mode.
  */
 export function parseNearby(url: URL): Nearby | undefined {
   if (url.pathname !== '/nearby') return undefined;
@@ -40,7 +43,14 @@ export function parseNearby(url: URL): Nearby | undefined {
   };
   const wanted = url.searchParams.get('modes')?.split(',');
   const modes = wanted ? MODES.filter((mode) => wanted.includes(mode)) : MODES;
-  return isOnEarth(here) && modes.length > 0 ? { here, modes } : undefined;
+  const stopsEach = Number(url.searchParams.get('stops') ?? 1);
+  const valid =
+    isOnEarth(here) &&
+    modes.length > 0 &&
+    Number.isInteger(stopsEach) &&
+    stopsEach >= 1 &&
+    stopsEach <= (modes.length === 1 ? MAX_NEARBY_STOPS : 1);
+  return valid ? { here, modes, stopsEach } : undefined;
 }
 
 function isOnEarth({ lat, lon }: LatLon): boolean {
@@ -74,6 +84,7 @@ export function parseLookup(url: URL): Lookup | undefined {
     served_by_route_types: types,
     limit: '1000',
   });
+  if (url.searchParams.get('include_routes') === 'true') query.set('include_routes', 'true');
   // Stop ids change when an agency publishes a new timetable, so not for too long.
   return { path: `/stops?${query}`, cacheSeconds: 3_600 };
 }
@@ -134,7 +145,7 @@ export class TransitCache {
   }
 
   /** Runs here, not in the Worker, because Workers get little computing time on the free plan. */
-  private async nearby({ here, modes: wanted }: Nearby): Promise<Answer> {
+  private async nearby({ here, modes: wanted, stopsEach }: Nearby): Promise<Answer> {
     const load = createNearbyLoader({
       request: async (path, params) => {
         const lookup = parseLookup(new URL(`https://cache${path}?${new URLSearchParams(params)}`));
@@ -144,10 +155,10 @@ export class TransitCache {
         if (status !== 200) throw new Error(json.error);
         return json;
       },
-    }, wanted);
+    });
     try {
       const now = Date.now();
-      const modes = (await load(here)).map(({ mode, stop, departures, error }) => ({
+      const modes = (await load(here, wanted, stopsEach)).map(({ mode, stop, departures, error }) => ({
         mode,
         stop: stop && { name: stop.name, distanceMeters: Math.round(stop.distanceMeters) },
         rows: toRows(departures, now, NEARBY_PER_ROW).map((row) => ({

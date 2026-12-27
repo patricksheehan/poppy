@@ -1,5 +1,4 @@
 import Foundation
-import Security
 
 enum Mode: String, Codable, CaseIterable {
     case lightRail, subway, train, bus
@@ -27,7 +26,7 @@ enum Mode: String, Codable, CaseIterable {
 struct Nearby: Codable {
     var modes: [NearbyMode]
 
-    /// Drops departed vehicles, then the lines and modes left with none. Soonest line first.
+    /// Drops departed vehicles, then the lines and stops left with none. Soonest line first.
     func upcoming(at date: Date) -> [NearbyMode] {
         modes.compactMap { mode in
             var mode = mode
@@ -43,6 +42,7 @@ struct Nearby: Codable {
     }
 }
 
+/// One stop. A mode can have several.
 struct NearbyMode: Codable {
     struct Stop: Codable {
         var name: String
@@ -90,15 +90,7 @@ struct Settings: Decodable {
     var place: Place?
 
     static func load() -> Settings {
-        let query: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: "app:no-auth", // where expo-secure-store puts it
-            kSecAttrAccount: Data("widget".utf8),
-            kSecReturnData: true,
-        ]
-        var item: CFTypeRef?
-        SecItemCopyMatching(query as CFDictionary, &item)
-        return (item as? Data).flatMap { try? JSONDecoder().decode(Settings.self, from: $0) } ?? Settings()
+        Keychain.read("widget").flatMap { try? JSONDecoder().decode(Settings.self, from: $0) } ?? Settings()
     }
 }
 

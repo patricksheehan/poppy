@@ -10,13 +10,21 @@ const SYMBOLS = {
   bus: 'bus.fill',
 } as const satisfies Record<Mode, string>;
 
-export function ModeIcon({ mode, label }: { mode: Mode; label: string }) {
+interface ModeIconProps {
+  mode: Mode;
+  /** Leave out when something around it already says it. */
+  label?: string;
+  size?: number;
+  color?: string;
+}
+
+export function ModeIcon({ mode, label, size = 32, color = colors.orange }: ModeIconProps) {
   return (
     <SymbolView
       name={SYMBOLS[mode]}
-      size={32}
-      tintColor={colors.orange}
-      accessible
+      size={size}
+      tintColor={color}
+      accessible={label !== undefined}
       accessibilityRole="image"
       accessibilityLabel={label}
     />

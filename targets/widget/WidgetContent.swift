@@ -3,6 +3,7 @@ import SwiftUI
 // The app's colors (src/theme.ts).
 private let orange = Color(hex: "#FA8205")
 private let violet = Color(hex: "#9CA0EC")
+let navy = Color(hex: "#002B36")
 private let red = Color(hex: "#FF6666")
 
 struct WidgetContent: View {
@@ -10,24 +11,53 @@ struct WidgetContent: View {
     var small: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 6) {
             switch entry.content {
             case let .departures(modes, updated):
                 departures(modes)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                refreshButton(Text(small ? "" : "Updated ") + Text(updated, style: .time))
+                buttons(Text(updated, style: .time))
             case let .message(text):
                 Text(text)
                     .font(.system(size: small ? 12 : 14, design: .monospaced))
                     .foregroundStyle(violet)
                     .minimumScaleFactor(0.7)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                refreshButton(Text("Refresh"))
+                buttons(small ? Text("Refresh") : nil)
             }
         }
     }
 
-    private func refreshButton(_ label: Text) -> some View {
+    /// The small widget has no room for the modes, and just follows the choice.
+    private func buttons(_ label: Text?) -> some View {
+        HStack(spacing: 6) {
+            if !small {
+                ForEach(entry.choice.available, id: \.self) { mode in
+                    modeButton(mode)
+                }
+            }
+            refreshButton(label)
+                .frame(width: small ? nil : 92)
+        }
+        .layoutPriority(1)
+    }
+
+    private func modeButton(_ mode: Mode) -> some View {
+        let selected = entry.choice.selected
+        return Button(intent: ToggleModeIntent(mode)) {
+            Image(systemName: mode.symbol)
+                .font(.system(size: 13))
+                .foregroundStyle(mode == selected ? navy : orange)
+                .frame(maxWidth: .infinity, minHeight: 26)
+                .background(orange.opacity(mode == selected ? 1 : 0.18), in: .capsule)
+                .opacity(selected == nil || mode == selected ? 1 : 0.55)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Only \(mode.label.lowercased())")
+        .accessibilityAddTraits(mode == selected ? .isSelected : [])
+    }
+
+    private func refreshButton(_ label: Text?) -> some View {
         Button(intent: RefreshIntent()) {
             HStack(spacing: 4) {
                 label
@@ -35,27 +65,29 @@ struct WidgetContent: View {
             }
             .font(.system(size: 11, weight: .semibold, design: .monospaced))
             .foregroundStyle(orange)
-            .frame(maxWidth: .infinity, minHeight: 24) // the full width, so it is easy to hit
+            .frame(maxWidth: .infinity, minHeight: 26) // the full width, so it is easy to hit
             .background(orange.opacity(0.18), in: .capsule)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Refresh departures")
-        .layoutPriority(1)
     }
 
-    /// Shows as much as fits: stop names when there is room, and at least one line per mode.
+    /// Shows as much as fits: stop names when there is room, and at least one line per stop.
     private func departures(_ modes: [NearbyMode]) -> some View {
         GeometryReader { space in
-            list(modes, layout: .best(for: modes, height: space.size.height, stopNames: !small))
+            list(modes, layout: entry.choice.selected == nil
+                ? .best(for: modes, height: space.size.height, stopNames: !small)
+                : .oneMode(modes, height: space.size.height))
         }
     }
 
     private func list(_ modes: [NearbyMode], layout: ListLayout) -> some View {
         VStack(alignment: .leading, spacing: layout.modeSpacing) {
-            ForEach(modes, id: \.mode) { mode in
+            ForEach(Array(zip(modes, layout.rows).enumerated()), id: \.offset) { _, item in
+                let (mode, rows) = item
                 VStack(alignment: .leading, spacing: ListLayout.lineSpacing) {
-                    if layout.stopNames { StopName(mode: mode).frame(height: ListLayout.lineHeight) }
-                    ForEach(Array(mode.rows.prefix(layout.rows).enumerated()), id: \.offset) { index, row in
+                    if layout.stopNames { StopName(mode: mode, icon: small || entry.choice.selected == nil).frame(height: ListLayout.lineHeight) }
+                    ForEach(Array(mode.rows.prefix(rows).enumerated()), id: \.offset) { index, row in
                         HStack(spacing: 6) {
                             if !layout.stopNames {
                                 ModeIcon(mode: mode.mode).opacity(index == 0 ? 1 : 0)
@@ -76,22 +108,48 @@ private struct ListLayout {
     static let lineHeight = 16.0
     static let lineSpacing = 2.0
 
-    /// The most rows for each mode.
-    var rows: Int
+    /// How many rows each stop shows. Stops after the last of these are left out.
+    var rows: [Int]
     var stopNames: Bool
 
     var modeSpacing: Double { stopNames ? 8 : 5 }
 
     static func best(for modes: [NearbyMode], height: Double, stopNames: Bool) -> ListLayout {
-        let named = stopNames ? [6, 5, 4, 3, 2].map { ListLayout(rows: $0, stopNames: true) } : []
-        let plain = [3, 2].map { ListLayout(rows: $0, stopNames: false) }
-        return (named + plain).first { $0.height(of: modes) <= height } ?? ListLayout(rows: 1, stopNames: false)
+        func layout(_ most: Int, _ stopNames: Bool) -> ListLayout {
+            ListLayout(rows: modes.map { min(most, $0.rows.count) }, stopNames: stopNames)
+        }
+        let named = stopNames ? [6, 5, 4, 3, 2].map { layout($0, true) } : []
+        let plain = [3, 2].map { layout($0, false) }
+        return (named + plain).first { $0.height <= height } ?? layout(1, false)
     }
 
-    private func height(of modes: [NearbyMode]) -> Double {
-        let lines = modes.map { min(rows, $0.rows.count) + (stopNames ? 1 : 0) }
+    /// As many stops of one mode as fit, then more rows for each in turn, nearest first.
+    static func oneMode(_ stops: [NearbyMode], height: Double) -> ListLayout {
+        var layout = ListLayout(rows: [], stopNames: true)
+        for _ in stops {
+            var next = layout
+            next.rows.append(1)
+            if next.height > height { break }
+            layout = next
+        }
+        var added = true
+        while added {
+            added = false
+            for (index, rows) in layout.rows.enumerated() where rows < stops[index].rows.count {
+                var next = layout
+                next.rows[index] += 1
+                if next.height > height { return layout }
+                layout = next
+                added = true
+            }
+        }
+        return layout
+    }
+
+    private var height: Double {
+        let lines = rows.map { $0 + (stopNames ? 1 : 0) }
         return lines.reduce(0) { $0 + Double($1) * (Self.lineHeight + Self.lineSpacing) - Self.lineSpacing }
-            + modeSpacing * Double(modes.count - 1)
+            + modeSpacing * Double(rows.count - 1)
     }
 }
 
@@ -109,10 +167,11 @@ private struct ModeIcon: View {
 
 private struct StopName: View {
     var mode: NearbyMode
+    var icon: Bool
 
     var body: some View {
         HStack(spacing: 6) {
-            ModeIcon(mode: mode.mode)
+            if icon { ModeIcon(mode: mode.mode) }
             Text(mode.stop?.name ?? mode.mode.label)
                 .font(.system(size: 13, weight: .semibold, design: .monospaced))
             Spacer(minLength: 0)

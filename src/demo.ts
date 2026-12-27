@@ -2,7 +2,7 @@ import type { NearbyMode } from '../core/nearby.ts';
 import type { Departure, Mode } from '../core/types.ts';
 
 /** Made-up departures, for trying the app without an API key. */
-export function demoNearby(): NearbyMode[] {
+export function demoNearby(modes: Mode[], stopsEach: number): NearbyMode[] {
   const now = Date.now();
   const line = (
     mode: Mode, route: string, destination: string, color: string, minutes: number[], live = true,
@@ -12,9 +12,9 @@ export function demoNearby(): NearbyMode[] {
       time: now + m * 60_000 + 30_000,
     }));
   const stop = (mode: Mode, name: string, distanceMeters: number) => ({
-    mode, name, distanceMeters, stopIds: ['demo'],
+    mode, name, distanceMeters, stopIds: [`demo ${name}`], routeIds: [],
   });
-  return [
+  const all: NearbyMode[] = [
     {
       mode: 'lightRail',
       stop: stop('lightRail', 'Church St & 16th St', 1_050),
@@ -49,5 +49,53 @@ export function demoNearby(): NearbyMode[] {
         ...line('bus', '22', 'Marina District', '#005B95', [8, 21, 33], false),
       ],
     },
+    {
+      mode: 'lightRail',
+      stop: stop('lightRail', 'Church Station', 1450),
+      departures: [
+        ...line('lightRail', 'N', 'Ocean Beach', '#005B95', [3, 12, 22]),
+        ...line('lightRail', 'N', 'Caltrain/Ball Park', '#005B95', [6, 18, 30]),
+      ],
+    },
+    {
+      mode: 'subway',
+      stop: stop('subway', '24th Street / Mission', 1450),
+      departures: [
+        ...line('subway', '', 'Antioch', '#FFFF33', [4, 24, 44]),
+        ...line('subway', '', 'Millbrae', '#FF0000', [5, 25, 45]),
+      ],
+    },
+    {
+      mode: 'train',
+      stop: stop('train', 'Caltrain San Francisco', 2900),
+      departures: [
+        ...line('train', 'Local', 'San Jose Diridon', '#E31837', [7, 37, 67]),
+      ],
+    },
+    {
+      mode: 'bus',
+      stop: stop('bus', '18th St & Valencia St', 480),
+      departures: [
+        ...line('bus', '33', 'Arguello & Clement', '#005B95', [6, 21, 36]),
+        ...line('bus', '33', '25th St & Potrero', '#005B95', [10, 25, 40]),
+      ],
+    },
+    {
+      mode: 'bus',
+      stop: stop('bus', 'Folsom St & 16th St', 560),
+      departures: [
+        ...line('bus', '12', 'Van Ness & Pacific', '#005B95', [4, 19, 34]),
+        ...line('bus', '12', '24th St & Mission', '#005B95', [9, 24, 39]),
+      ],
+    },
+    {
+      mode: 'bus',
+      stop: stop('bus', 'Potrero Ave & 16th St', 1130),
+      departures: [
+        ...line('bus', '9', 'Downtown', '#005B95', [3, 15, 27]),
+        ...line('bus', '9', 'Visitacion Valley', '#005B95', [7, 19, 31]),
+      ],
+    },
   ];
+  return modes.flatMap((mode) => all.filter((n) => n.mode === mode).slice(0, stopsEach));
 }

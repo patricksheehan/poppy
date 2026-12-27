@@ -14,25 +14,34 @@ struct PoppyWidget: Widget {
     }
 }
 
-/// The choices under Edit Widget. Each widget has its own.
+/// Has nothing to edit, because the buttons and the app do that. It keeps its old name
+/// so that widgets already on people's Home Screens still work.
 struct ModesIntent: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Departures"
-    static let description = IntentDescription("Fewer kinds load faster and leave room for more of each.")
+}
 
-    @Parameter(title: "Light rail", default: true) var lightRail: Bool
-    @Parameter(title: "Subway", default: true) var subway: Bool
-    @Parameter(title: "Train", default: true) var train: Bool
-    @Parameter(title: "Bus", default: true) var bus: Bool
+/// Shows only one mode, or all of them again.
+struct ToggleModeIntent: AppIntent {
+    static let title: LocalizedStringResource = "Choose what to show"
+    static let isDiscoverable = false
 
-    var modes: [Mode] {
-        Mode.allCases.filter {
-            switch $0 {
-            case .lightRail: lightRail
-            case .subway: subway
-            case .train: train
-            case .bus: bus
-            }
+    /// A Mode, as text because intents only take a few types.
+    @Parameter(title: "Mode") var mode: String
+
+    init() {}
+
+    init(_ mode: Mode) {
+        self.mode = mode.rawValue
+    }
+
+    func perform() async throws -> some IntentResult {
+        if let mode = Mode(rawValue: mode) {
+            var choice = Choice.load()
+            choice.toggle(mode)
+            choice.save()
+            WidgetCenter.shared.reloadAllTimelines() // the others share the choice
         }
+        return .result()
     }
 }
 
@@ -50,6 +59,6 @@ struct EntryView: View {
 
     var body: some View {
         WidgetContent(entry: entry, small: family == .systemSmall)
-            .containerBackground(Color(hex: "#002B36"), for: .widget)
+            .containerBackground(navy, for: .widget)
     }
 }

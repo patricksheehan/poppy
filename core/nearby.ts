@@ -7,6 +7,7 @@ import {
 } from './transitland.ts';
 import { MODES, type Departure, type LatLon, type Mode } from './types.ts';
 
+/** One stop. A mode can have several. */
 export interface NearbyMode {
   mode: Mode;
   stop?: StopGroup;
@@ -15,32 +16,42 @@ export interface NearbyMode {
 }
 
 const REUSE_WITHIN_METERS = 50;
-// The nearest stop may be idle, e.g. one that only night buses use.
-const MAX_STOPS_TRIED = 3;
 
 /**
- * Returns a function that loads the nearest stop and its departures for each
- * of `modes`. It remembers the stops while you stay put, to save API requests.
+ * Returns a function that loads the nearest stops and their departures. It
+ * remembers the stops while you stay put, to save API requests.
  */
-export function createNearbyLoader(access: Access, modes: Mode[] = MODES) {
-  const known = new Map<Mode, { at: LatLon; stop: StopGroup }>();
+export function createNearbyLoader(access: Access) {
+  const known = new Map<Mode, { at: LatLon; wanted: number; stops: StopGroup[] }>();
 
-  async function loadMode(mode: Mode, here: LatLon): Promise<NearbyMode> {
+  /** Up to `wanted` stops that have departures, nearest first. If none do, just the nearest. */
+  async function loadMode(mode: Mode, here: LatLon, wanted: number): Promise<NearbyMode[]> {
     const entry = known.get(mode);
-    if (entry && distanceMeters(entry.at, here) <= REUSE_WITHIN_METERS) {
-      const departures = await loadStop(entry.stop);
-      if (departures.length > 0) return { mode, stop: entry.stop, departures };
+    if (entry && entry.wanted >= wanted && distanceMeters(entry.at, here) <= REUSE_WITHIN_METERS) {
+      const found = await loadStops(entry.stops.slice(0, wanted));
+      if (found.length > 0) return found;
     }
-    const stops = await findStops(here, mode, access);
-    for (const stop of stops.slice(0, MAX_STOPS_TRIED)) {
-      const departures = await loadStop(stop);
-      if (departures.length > 0) {
-        known.set(mode, { at: here, stop });
-        return { mode, stop, departures };
-      }
+    const stops = await findStops(here, mode, access, wanted);
+    // A stop may be idle, e.g. one that only night buses use. Do not try too many.
+    const left = stops.slice(0, 2 * wanted + 1);
+    const found: NearbyMode[] = [];
+    while (found.length < wanted && left.length > 0) {
+      found.push(...(await loadStops(left.splice(0, wanted - found.length))));
+    }
+    if (found.length > 0) {
+      known.set(mode, { at: here, wanted, stops: found.map((f) => f.stop!) });
+      return found;
     }
     known.delete(mode);
-    return { mode, stop: stops[0], departures: [] };
+    return [{ mode, stop: stops[0], departures: [] }];
+  }
+
+  /** Leaves out those without departures. */
+  async function loadStops(stops: StopGroup[]): Promise<NearbyMode[]> {
+    const loaded = await Promise.all(
+      stops.map(async (stop) => ({ mode: stop.mode, stop, departures: await loadStop(stop) })),
+    );
+    return loaded.filter((l) => l.departures.length > 0);
   }
 
   async function loadStop(stop: StopGroup): Promise<Departure[]> {
@@ -50,16 +61,24 @@ export function createNearbyLoader(access: Access, modes: Mode[] = MODES) {
     return lists.flat().filter((d) => d.mode === stop.mode);
   }
 
-  /** One mode failing does not hide the others. Throws only if all of them fail. */
-  return async function load(here: LatLon): Promise<NearbyMode[]> {
+  /**
+   * Loads up to `stopsEach` stops for each of `modes`. One mode failing does not
+   * hide the others. Throws only if all of them fail.
+   */
+  return async function load(
+    here: LatLon,
+    modes: Mode[] = MODES,
+    stopsEach = 1,
+  ): Promise<NearbyMode[]> {
     const results = await Promise.all(
       modes.map((mode) =>
-        loadMode(mode, here).catch(
-          (e): NearbyMode => ({ mode, departures: [], error: String(e?.message ?? e) }),
+        loadMode(mode, here, stopsEach).catch(
+          (e): NearbyMode[] => [{ mode, departures: [], error: String(e?.message ?? e) }],
         ),
       ),
     );
-    if (results.every((r) => r.error)) throw new Error(results[0].error);
-    return results;
+    const all = results.flat();
+    if (all.every((r) => r.error)) throw new Error(all[0].error);
+    return all;
   };
 }
