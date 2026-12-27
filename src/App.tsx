@@ -20,18 +20,19 @@ import type { Mode } from '../core/types.ts';
 import { AddressForm } from './AddressForm';
 import { PRIVACY_URL, SERVER_URL, TRANSITLAND_TERMS_URL } from './config';
 import { KeyForm } from './KeyForm';
+import { ModeIcon } from './ModeIcon';
 import { colors, text } from './theme';
 import { useApiKey } from './useApiKey';
 import { useNearby } from './useNearby';
 import { usePlace } from './usePlace';
 import { useWidget } from './widget';
 
-const MODE_INFO = {
-  lightRail: { label: 'Light rail', icon: 'tram' },
-  subway: { label: 'Subway', icon: 'subway-variant' },
-  train: { label: 'Train', icon: 'train' },
-  bus: { label: 'Bus', icon: 'bus' },
-} as const satisfies Record<Mode, { label: string; icon: string }>;
+const MODE_LABELS: Record<Mode, string> = {
+  lightRail: 'Light rail',
+  subway: 'Subway',
+  train: 'Train',
+  bus: 'Bus',
+};
 
 export default function App() {
   const [fontsReady, fontError] = useFonts({
@@ -180,12 +181,12 @@ function FooterLink({ label, ...action }: { label: string } & ({ onPress: () => 
 
 function ModeSection({ nearby, now }: { nearby: NearbyMode; now: number }) {
   const { mode, stop, departures, error } = nearby;
-  const { label, icon } = MODE_INFO[mode];
+  const label = MODE_LABELS[mode];
   const rows = toRows(departures, now);
   return (
     <View style={styles.section}>
       <View style={styles.header}>
-        <MaterialCommunityIcons name={icon} size={32} color={colors.orange} accessibilityLabel={label} />
+        <ModeIcon mode={mode} label={label} />
         <View style={styles.headerText}>
           <Text style={[text, styles.stopName]} accessibilityRole="header">
             {stop?.name ?? label}
