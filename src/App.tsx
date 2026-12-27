@@ -86,9 +86,11 @@ function Departures({ apiKey, demo, place, onChangePlace, onChangeKey }: Departu
     place,
   );
   const [enteringAddress, setEnteringAddress] = useState(false);
+  const [showInfo, setShowInfo] = useState(false);
   const showForm = !demo && (enteringAddress || locationFailed);
   const changePlace = (next: Place | null) => {
     setEnteringAddress(false);
+    setShowInfo(false);
     onChangePlace(next);
   };
   return (
@@ -112,33 +114,51 @@ function Departures({ apiKey, demo, place, onChangePlace, onChangeKey }: Departu
         ))}
       </ScrollView>
       <View style={styles.footer}>
-        {!demo && place && (
-          <Text style={[text, styles.footerText]}>Near {place.label}</Text>
-        )}
-        {!demo && (
-          <View style={styles.footerLinks}>
-            {!locationFailed && (
-              <FooterLink
-                label={enteringAddress ? 'Cancel' : place ? 'Change address' : 'Enter an address'}
-                onPress={() => setEnteringAddress(!enteringAddress)}
-              />
+        {showInfo && (
+          <>
+            {!demo && place && (
+              <Text style={[text, styles.footerText]}>Near {place.label}</Text>
             )}
-            {place && <FooterLink label="Use my location" onPress={() => changePlace(null)} />}
-          </View>
+            {!demo && (
+              <View style={styles.footerLinks}>
+                {!locationFailed && (
+                  <FooterLink
+                    label={enteringAddress ? 'Cancel' : place ? 'Change address' : 'Enter an address'}
+                    onPress={() => setEnteringAddress(!enteringAddress)}
+                  />
+                )}
+                {place && <FooterLink label="Use my location" onPress={() => changePlace(null)} />}
+              </View>
+            )}
+            {updatedAt !== undefined && (
+              <Text style={[text, styles.footerText]}>
+                {!demo && `Updated ${ago(now - updatedAt)}\n`}
+                <Text style={styles.scheduled}>Red underlined times</Text> are from the timetable, not live
+              </Text>
+            )}
+            {(demo || !SERVER_URL) && (
+              <FooterLink label={demo ? 'Use real times' : 'Change API key'} onPress={onChangeKey} />
+            )}
+            <FooterLink label="Privacy" url={PRIVACY_URL} />
+          </>
         )}
-        {updatedAt !== undefined && (
-          <Text style={[text, styles.footerText]}>
-            {demo ? 'Made-up times, not real departures' : `Updated ${ago(now - updatedAt)}`}
-            {'\n'}
-            <Text style={styles.scheduled}>Red underlined times</Text> are from the timetable, not live
-          </Text>
-        )}
-        {(demo || !SERVER_URL) && (
-          <FooterLink label={demo ? 'Use real times' : 'Change API key'} onPress={onChangeKey} />
-        )}
+        {demo && <Text style={[text, styles.footerText]}>Made-up times, not real departures</Text>}
         <View style={styles.footerLinks}>
+          {/* Stays visible, as Transitland's terms ask. */}
           <FooterLink label="Data from Transitland" url={TRANSITLAND_TERMS_URL} />
-          <FooterLink label="Privacy" url={PRIVACY_URL} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Information and settings"
+            aria-expanded={showInfo}
+            onPress={() => setShowInfo(!showInfo)}
+            hitSlop={10}
+          >
+            <MaterialCommunityIcons
+              name={showInfo ? 'close-circle-outline' : 'information-outline'}
+              size={26}
+              color={colors.orange}
+            />
+          </Pressable>
         </View>
       </View>
     </>
@@ -241,7 +261,7 @@ const styles = StyleSheet.create({
   scheduled: { color: colors.red, textDecorationLine: 'underline' },
   empty: { color: colors.gray, fontSize: 15 },
   footer: { padding: 8, gap: 6, alignItems: 'center' },
-  footerLinks: { flexDirection: 'row', gap: 24 },
+  footerLinks: { flexDirection: 'row', alignItems: 'center', gap: 24 },
   footerText: { color: colors.orange, fontSize: 13, textAlign: 'center' },
   link: { textDecorationLine: 'underline' },
 });
