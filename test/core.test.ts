@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
+import { describeTime } from '../core/age.ts';
 import { parseBartDepartures } from '../core/bart.ts';
 import { availableModes, parseChoice, toggleHidden, toggleSelected } from '../core/choice.ts';
 import { minutesUntil, toRows } from '../core/departures.ts';
@@ -319,4 +320,17 @@ test('choice: bad or contradictory storage is ignored', () => {
     assert.deepEqual(parseChoice(bad), { hidden: [] }, bad);
   }
   assert.deepEqual(parseChoice('{"selected":"bus","hidden":["bus"]}'), { hidden: ['bus'] });
+});
+
+test('age: relative within the hour, then a time, then a date too', () => {
+  const now = new Date(2026, 11, 27, 15, 0).getTime(); // local, as shown
+  const at = (...date: [number, number, number, number, number]) =>
+    describeTime(new Date(...date).getTime(), now, 'en-GB');
+  assert.equal(describeTime(now + 5_000, now), 'just now'); // the server's clock may be ahead
+  assert.equal(describeTime(now - 59_000, now), 'just now');
+  assert.equal(at(2026, 11, 27, 14, 59), '1 minute ago');
+  assert.equal(at(2026, 11, 27, 14, 1), '59 minutes ago');
+  assert.equal(at(2026, 11, 27, 14, 0), '14:00');
+  assert.match(at(2026, 11, 26, 23, 30), /^26 Dec\D+23:30$/);
+  assert.match(at(2025, 11, 31, 23, 30), /^31 Dec 2025\D+23:30$/);
 });

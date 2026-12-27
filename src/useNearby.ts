@@ -167,7 +167,9 @@ export function useNearby(
     const refreshTimer = setInterval(whenActive(refresh), REFRESH_MS);
     const tickTimer = setInterval(whenActive(() => setNow(Date.now())), TICK_MS);
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') refresh();
+      if (state !== 'active') return;
+      setNow(Date.now()); // it stood still in the background
+      refresh();
     });
     return () => {
       clearInterval(refreshTimer);
