@@ -1,0 +1,46 @@
+# Makes the list of rail stations again each week (see scripts/stations.ts), and
+# publishes it if it changed. alert.yml reports failures.
+name: Station list
+on:
+  schedule:
+    - cron: '37 11 * * 1' # UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency: { group: stations }
+
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - env:
+          KEY: ${{ secrets.TRANSITLAND_API_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::notice::No TRANSITLAND_API_KEY secret, so the list stays as it is. See the README."
+            exit 0
+          fi
+          # Pasted secrets often end in a line break.
+          export TRANSITLAND_API_KEY="$(printf %s "$KEY" | tr -d '[:space:]')"
+          node scripts/stations.ts
+          if git diff --quiet; then exit 0; fi
+          git diff --stat
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Update the list of rail stations' core/stationList.ts
+          git push
+          # Pushes by a workflow do not start others. CI tests the list before it publishes it.
+          gh workflow run ci.yml --ref main
+      # GitHub turns off schedules after 60 days without activity. See live.yml.
+      - if: always() && github.event_name == 'schedule'
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/stations.yml/enable"

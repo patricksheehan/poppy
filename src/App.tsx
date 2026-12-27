@@ -149,6 +149,7 @@ function Departures(props: DeparturesProps) {
             key={`${n.mode} ${n.stop?.stopIds[0]}`}
             nearby={n}
             now={now}
+            loading={loading}
             showIcon={!selected}
           />
         ))}
@@ -286,13 +287,14 @@ function FooterLink({ label, ...action }: { label: string } & ({ onPress: () => 
 }
 
 interface StopSectionProps {
-  nearby: NearbyMode;
+  nearby: NearbyMode & { pending?: boolean };
   now: number;
+  loading: boolean;
   showIcon: boolean;
 }
 
-function StopSection({ nearby, now, showIcon }: StopSectionProps) {
-  const { mode, stop, departures, error } = nearby;
+function StopSection({ nearby, now, loading, showIcon }: StopSectionProps) {
+  const { mode, stop, departures, error, pending } = nearby;
   const label = MODE_LABELS[mode];
   const rows = toRows(departures, now);
   return (
@@ -313,7 +315,9 @@ function StopSection({ nearby, now, showIcon }: StopSectionProps) {
       ))}
       {rows.length === 0 && (
         <Text style={[text, styles.empty]}>
-          {error ?? (stop ? 'No departures in the next 2 hours' : 'None nearby')}
+          {pending
+            ? loading ? 'Loading times…' : 'No times yet'
+            : error ?? (stop ? 'No departures in the next 2 hours' : 'None nearby')}
         </Text>
       )}
     </View>

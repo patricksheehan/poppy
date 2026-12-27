@@ -1,7 +1,8 @@
 import {
   type Access,
   distanceMeters,
-  fetchTransitlandDepartures,
+  fetchDeparturesIfKnown,
+  findKnownStops,
   findStops,
   type StopGroup,
 } from './transitland.ts';
@@ -17,6 +18,9 @@ export interface NearbyMode {
 
 const REUSE_WITHIN_METERS = 50;
 
+/** A station in the app's list that no longer exists. */
+class GoneError extends Error {}
+
 /**
  * Returns a function that loads the nearest stops and their departures. It
  * remembers the stops while you stay put, to save API requests.
@@ -27,11 +31,27 @@ export function createNearbyLoader(access: Access) {
   /** Up to `wanted` stops that have departures, nearest first. If none do, just the nearest. */
   async function loadMode(mode: Mode, here: LatLon, wanted: number): Promise<NearbyMode[]> {
     const entry = known.get(mode);
-    if (entry && entry.wanted >= wanted && distanceMeters(entry.at, here) <= REUSE_WITHIN_METERS) {
-      const found = await loadStops(entry.stops.slice(0, wanted));
-      if (found.length > 0) return found;
+    try {
+      if (entry && entry.wanted >= wanted && distanceMeters(entry.at, here) <= REUSE_WITHIN_METERS) {
+        const found = await loadStops(entry.stops.slice(0, wanted));
+        if (found.length > 0) return found;
+      }
+      const listed = findKnownStops(here, mode, wanted);
+      if (listed) return await loadFirst(mode, here, wanted, listed);
+    } catch (e) {
+      // The list is out of date here, so ask for the stops instead.
+      if (!(e instanceof GoneError)) throw e;
     }
-    const stops = await findStops(here, mode, access, wanted);
+    return loadFirst(mode, here, wanted, await findStops(here, mode, access, wanted));
+  }
+
+  /** Loads the first `wanted` of `stops` that have departures. */
+  async function loadFirst(
+    mode: Mode,
+    here: LatLon,
+    wanted: number,
+    stops: StopGroup[],
+  ): Promise<NearbyMode[]> {
     // A stop may be idle, e.g. one that only night buses use. Do not try too many.
     const left = stops.slice(0, 2 * wanted + 1);
     const found: NearbyMode[] = [];
@@ -56,7 +76,11 @@ export function createNearbyLoader(access: Access) {
 
   async function loadStop(stop: StopGroup): Promise<Departure[]> {
     const lists = await Promise.all(
-      stop.stopIds.map((id) => fetchTransitlandDepartures(id, access)),
+      stop.stopIds.map(async (id) => {
+        const departures = await fetchDeparturesIfKnown(id, access);
+        if (!departures && !/^\d+$/.test(id)) throw new GoneError(`${stop.name} is gone`);
+        return departures ?? [];
+      }),
     );
     return lists.flat().filter((d) => d.mode === stop.mode);
   }

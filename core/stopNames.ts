@@ -52,7 +52,8 @@ const MUNI: Record<string, string> = {
   'yerba buena/moscone station southbound': 'Yerba Buena/Moscone Station',
 };
 
-const BAY_AREA_FEED = 'f-sf~bay~area~rg';
+/** Transitland's id for the feed that covers every Bay Area agency. */
+export const BAY_AREA_FEED = 'f-sf~bay~area~rg';
 
 /** The name that riders know a stop by. */
 export function riderName(name: string, feed: string): string {

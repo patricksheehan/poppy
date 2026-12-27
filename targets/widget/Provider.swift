@@ -134,9 +134,11 @@ struct Provider: AppIntentTimelineProvider {
 /// Finds the device once. Must stay on the main thread, where its callbacks arrive.
 @MainActor
 final class Locator: NSObject, CLLocationManagerDelegate {
-    private static let recentSeconds = 120.0
-    private static let goodEnoughMeters = 200.0
-    private static let timeoutSeconds = 6.0
+    // The same stops will do until the device has moved about 500 m, so this need not be exact.
+    private static let recentSeconds = 300.0
+    private static let goodEnoughMeters = 500.0
+    /// After this, the last known position has to do, however old.
+    private static let timeoutSeconds = 3.0
 
     private let manager = CLLocationManager()
     private var continuation: CheckedContinuation<CLLocation, Error>?

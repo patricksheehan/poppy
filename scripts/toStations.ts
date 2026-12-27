@@ -1,0 +1,43 @@
+import type { RailMode, Station } from '../core/stations.ts';
+import { modeOf } from '../core/transitland.ts';
+
+// The feed calls Commute.org's shuttle buses trains.
+const NOT_RAIL_AGENCIES = ['CM'];
+
+/** Transitland's stops as stations, in an order that does not depend on theirs. */
+export function toStations(rawStops: any[]): Station[] {
+  const found = new Map<string, { name: string; lat: number; lon: number; lines: Map<RailMode, Set<string>> }>();
+  for (const raw of rawStops) {
+    const place = raw.parent ?? raw; // a station gives the departures of all its platforms
+    const coordinates = place.geometry?.coordinates ?? raw.geometry?.coordinates;
+    if (!place.stop_id || !coordinates) continue;
+    for (const { route } of raw.route_stops ?? []) {
+      const mode = modeOf(route.route_type);
+      if (!mode || mode === 'bus' || NOT_RAIL_AGENCIES.includes(route.agency?.agency_id)) continue;
+      let station = found.get(place.stop_id);
+      if (!station) {
+        const [lon, lat] = coordinates;
+        station = { name: place.stop_name ?? raw.stop_name ?? '', lat, lon, lines: new Map() };
+        found.set(place.stop_id, station);
+      }
+      station.lines.set(mode, (station.lines.get(mode) ?? new Set()).add(route.route_id));
+    }
+  }
+  return [...found]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([id, { name, lat, lon, lines }]) => [
+      id, name, lat, lon,
+      Object.fromEntries([...lines].sort().map(([mode, ids]) => [mode, [...ids].sort()])),
+    ]);
+}
+
+/** Why `next` should not replace `old`: a broken feed could otherwise remove an operator. */
+export function problemWith(next: Station[], old: Station[]): string | undefined {
+  for (const agency of ['BA', 'SF', 'CT', 'SC']) { // BART, Muni, Caltrain, VTA
+    const count = (list: Station[]) =>
+      list.filter(([, , , , lines]) => Object.values(lines).flat().some((id) => id.startsWith(`${agency}:`))).length;
+    const [now, before] = [count(next), count(old)];
+    if (now === 0 || now < before * 0.8) return `${agency} has ${now} stations, and had ${before}`;
+  }
+  return undefined;
+}

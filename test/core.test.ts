@@ -7,12 +7,19 @@ import { minutesUntil, toRows } from '../core/departures.ts';
 import { fetch511Departures } from '../core/fiveEleven.ts';
 import { findPlaces, parsePlaces } from '../core/geocode.ts';
 import { createNearbyLoader } from '../core/nearby.ts';
+import { settle } from '../core/moved.ts';
 import { loadFromServer } from '../core/server.ts';
-import { modeOf, parseTransitlandDepartures, groupStops, placeKey } from '../core/transitland.ts';
+import { USABLE_MS, whatToShow, type ModeResult } from '../core/shown.ts';
+import { STATIONS } from '../core/stationList.ts';
+import { isEncodedStationId } from '../core/stations.ts';
+import { findKnownStops, modeOf, parseTransitlandDepartures, groupStops, placeKey } from '../core/transitland.ts';
 import type { Departure, Mode } from '../core/types.ts';
+import { problemWith, toStations } from '../scripts/toStations.ts';
 
 const NOW = Date.parse('2026-12-27T20:00:00Z');
 const HERE = { lat: 37.7648, lon: -122.4214 };
+/** Where the app has no list of stations. */
+const AWAY = { lat: 40.7648, lon: -73.9914 };
 const RG = 'f-sf~bay~area~rg';
 const realFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = realFetch; });
@@ -153,17 +160,17 @@ test('nearby: one mode failing leaves the others, and stops are remembered', asy
     const types = url.searchParams.get('served_by_route_types')!.split(',');
     if (types.includes('0')) return new Response('', { status: 500 });
     if (types.includes('2')) return Response.json({ stops: [] });
-    return Response.json({ stops: [rawStop(types.includes('3') ? 1 : 2, 'A & B', 37.765, -122.42)] });
+    return Response.json({ stops: [rawStop(types.includes('3') ? 1 : 2, 'A & B', 40.765, -73.99)] });
   };
   const load = createNearbyLoader({ apiKey: 'key' });
-  const results = await load(HERE);
+  const results = await load(AWAY);
   assert.deepEqual(results.map((r) => r.mode), ['lightRail', 'subway', 'train', 'bus']); // as shown
   const [lightRail, subway, , bus] = results;
   assert.equal(bus.departures.length, 1);
   assert.match(lightRail.error!, /500/);
   assert.equal(subway.departures[0].mode, 'subway');
   assert.equal(searches, 5); // a second, wider one for trains
-  await load(HERE);
+  await load(AWAY);
   assert.equal(searches, 8); // only the modes without departures search again
 });
 
@@ -173,9 +180,9 @@ test('nearby: an idle stop is skipped for the next one with departures', async (
     if (url.pathname.endsWith('/departures')) {
       return Response.json({ stops: [{ departures: url.pathname.includes('/1/') ? [] : [rawDeparture('a', 3)] }] });
     }
-    return Response.json({ stops: [rawStop(1, 'A & B', 37.7648, -122.4214), rawStop(2, 'A & C', 37.7655, -122.4214)] });
+    return Response.json({ stops: [rawStop(1, 'A & B', 40.7648, -73.9914), rawStop(2, 'A & C', 40.7655, -73.9914)] });
   };
-  const [lightRail, , , bus] = await createNearbyLoader({ apiKey: 'key' })(HERE);
+  const [lightRail, , , bus] = await createNearbyLoader({ apiKey: 'key' })(AWAY);
   assert.equal(bus.stop?.name, 'A & C');
   assert.equal(lightRail.stop?.name, 'A & B'); // nothing anywhere: name the nearest
   assert.equal(lightRail.departures.length, 0);
@@ -298,7 +305,7 @@ test('nearby: nearby stations are all shown, even on the same line', async () =>
     String(input).includes('/departures')
       ? Response.json({ stops: [{ departures: [rawDeparture('a', 1)] }] })
       : Response.json({ stops: [rawStop(1, 'A', 37.765, -122.42, line), rawStop(2, 'B', 37.775, -122.42, line)] });
-  assert.equal((await createNearbyLoader({ apiKey: 'key' })(HERE, ['subway'], 2)).length, 2);
+  assert.equal((await createNearbyLoader({ apiKey: 'key' })(AWAY, ['subway'], 2)).length, 2);
 });
 
 test('choice: selecting toggles, and one mode always stays', () => {
@@ -333,4 +340,83 @@ test('age: relative within the hour, then a time, then a date too', () => {
   assert.equal(at(2026, 11, 27, 14, 0), '14:00');
   assert.match(at(2026, 11, 26, 23, 30), /^26 Dec\D+23:30$/);
   assert.match(at(2025, 11, 31, 23, 30), /^31 Dec 2025\D+23:30$/);
+});
+
+test('station list: the nearest are known without asking', () => {
+  const nearest = (lat: number, lon: number, mode: Mode, wanted = 1) =>
+    findKnownStops({ lat, lon }, mode, wanted)?.slice(0, wanted).map((g) => g.name);
+  assert.deepEqual(nearest(37.765, -122.4197, 'subway'), ['16th Street / Mission']);
+  assert.deepEqual(nearest(37.765, -122.4197, 'subway', 2), ['16th Street / Mission', '24th Street / Mission']);
+  assert.deepEqual(nearest(37.7765, -122.3945, 'train'), ['Caltrain 4th & King']);
+  assert.deepEqual(nearest(37.4433, -122.1651, 'train'), ['Palo Alto Station']);
+  assert.deepEqual(nearest(37.7693, -122.4335, 'lightRail'), ['Duboce Ave & Noe St']); // the N
+  assert.deepEqual(nearest(37.4433, -122.1651, 'lightRail'), []); // surely none
+  assert.equal(nearest(37.765, -122.4197, 'bus'), undefined);
+  assert.equal(findKnownStops(AWAY, 'subway'), undefined);
+  assert.ok(STATIONS.every(([, name, lat, lon]) => name && lat > 36 && lat < 40 && lon < -120 && lon > -124));
+});
+
+test('nearby: listed stations need no search, unless one is gone', async () => {
+  let gone = false;
+  const asked: string[] = [];
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    asked.push(url.pathname.replace('/api/v2/rest', ''));
+    if (url.pathname.endsWith('/stops')) return Response.json({ stops: [rawStop(1, 'New Station', 37.765, -122.42)] });
+    if (gone && url.pathname.includes('bay')) return Response.json({ stops: [] });
+    return Response.json({ stops: [{ departures: [rawDeparture('a', 1)] }] });
+  };
+  const load = createNearbyLoader({ apiKey: 'key' });
+  assert.equal((await load(HERE, ['subway']))[0].stop?.name, '16th Street / Mission');
+  assert.equal(asked.length, 1);
+  assert.ok(isEncodedStationId(asked[0].split('/')[2])); // so that the server allows it
+  gone = true; // also after it was remembered
+  assert.equal((await load(HERE, ['subway']))[0].stop?.name, 'New Station');
+  assert.equal((await createNearbyLoader({ apiKey: 'key' })(HERE, ['subway']))[0].stop?.name, 'New Station');
+});
+
+test('station list: made from platforms, without buses that are called trains', () => {
+  const route = (id: string, type: number, agency = 'CT') => ({ route: { route_id: id, route_type: type, agency: { agency_id: agency } } });
+  const parent = { stop_id: 'mtc:x', stop_name: 'X', geometry: { coordinates: [-122, 37] } };
+  const raw = [
+    { stop_id: '2', stop_name: 'X South', parent, route_stops: [route('CT:B', 2), route('BA:Red', 1, 'BA')] },
+    { stop_id: '1', stop_name: 'X North', parent, route_stops: [route('CT:A', 2), route('SM:9', 3, 'SM')] },
+    { stop_id: '3', stop_name: 'Y', geometry: { coordinates: [-122, 37] }, route_stops: [route('CM:1', 2, 'CM')] },
+  ];
+  const expected = [['mtc:x', 'X', 37, -122, { subway: ['BA:Red'], train: ['CT:A', 'CT:B'] }]];
+  assert.deepEqual(toStations(raw), expected);
+  assert.deepEqual(toStations([...raw].reverse()), expected); // so that it changes only when they do
+});
+
+test('station list: a new one that lacks an operator is refused', () => {
+  assert.equal(problemWith(STATIONS, STATIONS), undefined);
+  assert.match(problemWith(STATIONS.filter(([, , , , lines]) => !lines.subway), STATIONS)!, /^BA has/);
+});
+
+test('the same position is used until the device has moved half a kilometer', () => {
+  const north = (meters: number, accuracy?: number) => ({ lat: HERE.lat + meters / 111_195, lon: HERE.lon, accuracy });
+  assert.equal(settle(HERE, north(490)), HERE);
+  assert.equal(settle(HERE, north(3_000, 5_000)), HERE); // an approximate location
+  assert.deepEqual(settle(HERE, north(510, 100)), { lat: north(510).lat, lon: HERE.lon });
+  assert.deepEqual(settle(undefined, { ...HERE, accuracy: 9_000 }), HERE);
+});
+
+test('what to show: stations at first, then times, and never old times', () => {
+  const departure = { mode: 'subway', route: '', destination: 'X', direction: '', stopId: '1', time: NOW, realtime: true } as Departure;
+  const stop = findKnownStops(HERE, 'subway')![0];
+  const result: ModeResult = { mode: 'subway', stopsEach: 1, updatedAt: NOW, nearby: [{ mode: 'subway', stop, departures: [departure] }] };
+  const show = (results: ModeResult[], modes: Mode[], stopsEach = 1, now = NOW) => whatToShow(results, HERE, modes, stopsEach, now);
+
+  const first = show([], ['subway', 'bus']);
+  assert.deepEqual(first.nearby.map((n) => [n.stop?.name, n.pending]), [['16th Street / Mission', true]]);
+  assert.deepEqual([first.complete, first.updatedAt], [false, undefined]);
+
+  const rail = show([result], ['subway', 'bus']);
+  assert.deepEqual([rail.nearby[0].departures.length, rail.complete, rail.updatedAt], [1, false, NOW]);
+  assert.equal(show([result], ['subway']).complete, true);
+  assert.equal(show([result], ['subway'], 4).complete, false);
+
+  const old = show([result], ['subway'], 1, NOW + USABLE_MS);
+  assert.deepEqual([old.nearby[0].stop?.name, old.nearby[0].departures.length, old.nearby[0].pending], [stop.name, 0, true]);
+  assert.equal(old.updatedAt, undefined);
 });

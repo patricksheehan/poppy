@@ -5,6 +5,7 @@
 
 import { toRows } from '../core/departures.ts';
 import { createNearbyLoader } from '../core/nearby.ts';
+import { isEncodedStationId } from '../core/stations.ts';
 import { MODES, type LatLon, type Mode } from '../core/types.ts';
 
 export interface Env {
@@ -70,8 +71,9 @@ function isOnEarth({ lat, lon }: LatLon): boolean {
 
 /** Rebuilds a request of the loader's from checked values. Visitors cannot make these. */
 export function parseLookup(url: URL): Lookup | undefined {
-  const departures = /^\/stops\/(\d{1,15})\/departures$/.exec(url.pathname);
+  const departures = /^\/stops\/([^/]+)\/departures$/.exec(url.pathname);
   if (departures) {
+    if (!/^\d{1,15}$/.test(departures[1]) && !isEncodedStationId(departures[1])) return undefined;
     return { path: `/stops/${departures[1]}/departures?next=7200&limit=200`, cacheSeconds: 45 };
   }
   if (url.pathname !== '/stops') return undefined;

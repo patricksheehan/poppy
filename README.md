@@ -26,7 +26,11 @@ Tap a kind of transit at the top to see only its nearest stops, and tap it again
 
 If you do not share your location, you can enter an address instead. To change it later, tap the info icon at the bottom. [Photon](https://photon.komoot.io), a free public service, looks it up.
 
-With your own key, a refresh uses about 7 requests, or 12 when you have moved. It refreshes when opened and every 2 minutes while on screen. The free plan allows 10,000 a month.
+It opens with the stops and times it showed last, and gets new ones meanwhile. It keeps using the same location until you have moved more than 500 m, so it rarely waits for a new one.
+
+It knows the Bay Area's BART, Muni, Caltrain and other rail stations by itself (see Station list), so those show at once.
+
+With your own key, a refresh uses about 7 requests, or a few more when you have moved. It refreshes when opened and every 2 minutes while on screen. The free plan allows 10,000 a month.
 
 **Do not build a key into a published app or website,** because anyone could extract it. To spare people from getting their own, deploy the server in `worker/`, which holds the key and shares recent answers between users. They all share your monthly quota, which the server spreads over the month (see Limits).
 
@@ -106,13 +110,21 @@ The server is not a way into Transitland: it only answers `/nearby`, with the ne
 
 Until `EXPO_TOKEN` exists, the iOS step is skipped.
 
+### Station list
+
+`core/stationList.ts` has the Bay Area's rail stations: BART, Muni Metro, streetcars and cable cars, Caltrain, VTA and other trains. Bus stops are always looked up.
+
+`.github/workflows/stations.yml` makes the list again each Monday, with 1 or 2 requests to Transitland that the server's limit does not count. If it changed, it commits the new one to `main` and runs CI, which updates the server, the website and TestFlight. It stops with an error, and so an issue, if an agency has lost a fifth of its stations, which is more likely a broken feed. To make it yourself, run `TRANSITLAND_API_KEY=... node scripts/stations.ts`, with `--force` if so many really are gone.
+
+In between, when Transitland no longer knows a station in the list, Poppy looks up the stops nearby instead. Copies of the app with an older list still get the right stops from the server.
+
 ### Monitoring
 
 `.github/workflows/live.yml` checks four times a day that the server gives upcoming departures and that the website loads. On the 1st of each month it also sends a fresh build to TestFlight, where builds expire after 90 days. In a fork, change the addresses in it.
 
 `.github/workflows/quota.yml` asks the server once a day whether it has reached the monthly limit. If so, it opens an issue assigned to the repository's owner, once a month, and closes it when requests are available again. In a fork, change the address in it. The live check may fail then too, because the server has no new departures to give.
 
-When the live check, the quota check or CI on `main` fails, `alert.yml` opens an issue assigned to the repository's owner, which GitHub emails to them. It closes the issue once the workflow passes again. To test this, run "Live check" from the Actions tab with "Fail on purpose" ticked.
+When the live check, the quota check, the station list or CI on `main` fails, `alert.yml` opens an issue assigned to the repository's owner, which GitHub emails to them. It closes the issue once the workflow passes again. To test this, run "Live check" from the Actions tab with "Fail on purpose" ticked.
 
 ## Code
 
@@ -121,6 +133,7 @@ When the live check, the quota check or CI on `main` fails, `alert.yml` opens an
 - `public/`: website pages. `index.html` is the page the app loads into. `privacy.html` is the privacy policy, which the app links to. Update it when the app's use of data changes. `terms.html` has the terms of use and data credits. `icon.png` is a small copy of `assets/icon.png` for these pages. `support.html` says how to get help; the app links to it, and it is the Support URL for the App Store.
 - `targets/widget/`: the iOS widget. `npx expo prebuild` adds it to the Xcode project.
 - `sign/`: the LED sign.
+- `scripts/`: makes the station list.
 - `worker/`: the server that holds the Transitland key.
 - `legacy-ios/`: the original SwiftUI app and its Home Screen widget. Its bundled BART timetable expired in January 2024, so it shows no departures.
 

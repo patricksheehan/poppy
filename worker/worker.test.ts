@@ -194,10 +194,10 @@ test('nearby answers with every mode in order, ready to show', async () => {
     const wanted = url.searchParams.get('served_by_route_types')!.split(',');
     if (wanted.includes('2')) return new Response('', { status: 500 });
     const stop = Object.keys(types).find((k) => wanted.includes(String(types[k])));
-    return Response.json({ stops: [{ id: stop, stop_name: 'A & B', geometry: { coordinates: [-122.42, 37.765] } }] });
+    return Response.json({ stops: [{ id: stop, stop_name: 'A & B', geometry: { coordinates: [-73.99, 40.765] } }] });
   }) as any;
   const { get } = setUp();
-  const response = await get('/nearby?lat=37.7648&lon=-122.4214');
+  const response = await get('/nearby?lat=40.7648&lon=-73.9914');
   assert.equal(response.status, 200);
   const { modes } = await response.json() as any;
   assert.deepEqual(modes.map((m: any) => m.mode), ['lightRail', 'subway', 'train', 'bus']);
@@ -206,19 +206,28 @@ test('nearby answers with every mode in order, ready to show', async () => {
   ]);
   assert.equal(modes[2].error, 'Transitland returned an error');
 
-  const some = await (await get('/nearby?lat=37.7648&lon=-122.4214&modes=bus,subway')).json() as any;
+  const some = await (await get('/nearby?lat=40.7648&lon=-73.9914&modes=bus,subway')).json() as any;
   assert.deepEqual(some.modes.map((m: any) => m.mode), ['subway', 'bus']); // in the usual order
-  assert.equal((await get('/nearby?lat=37.7648&lon=-122.4214&modes=boat')).status, 404);
+  assert.equal((await get('/nearby?lat=40.7648&lon=-73.9914&modes=boat')).status, 404);
 
-  assert.equal((await get('/nearby?lat=37.7648&lon=-122.4214&modes=bus&stops=6')).status, 200);
+  assert.equal((await get('/nearby?lat=40.7648&lon=-73.9914&modes=bus&stops=6')).status, 200);
   for (const bad of ['stops=2', 'modes=bus,subway&stops=2', 'modes=bus&stops=7', 'modes=bus&stops=0', 'modes=bus&stops=1.5']) {
-    assert.equal((await get(`/nearby?lat=37.7648&lon=-122.4214&${bad}`)).status, 404, bad);
+    assert.equal((await get(`/nearby?lat=40.7648&lon=-73.9914&${bad}`)).status, 404, bad);
   }
 
   assert.equal((await get('/nearby?lat=91&lon=0')).status, 404);
   assert.equal((await get('/nearby')).status, 404);
   globalThis.fetch = (async () => new Response('', { status: 429 })) as any;
-  assert.equal((await setUp().get('/nearby?lat=37.7648&lon=-122.4214')).status, 429);
+  assert.equal((await setUp().get('/nearby?lat=40.7648&lon=-73.9914')).status, 429);
+});
+
+test('built-in stations need no search, and are asked for by an id that lasts', async () => {
+  const calls = fakeTransitland();
+  const { get } = setUp();
+  assert.equal((await get('/nearby?lat=37.7765&lon=-122.3945&modes=train')).status, 200);
+  assert.ok(calls.every(({ url }) => url.pathname.endsWith('/departures')));
+  assert.match(calls[0].url.href, /\/stops\/f-sf~bay~area~rg%3Amtc%3Acaltrain-4th-%26-king\/departures\?/);
+  assert.equal(parse('/stops/f-sf~bay~area~rg%3Anope/departures'), undefined);
 });
 
 test('expired answers are fetched again', async () => {

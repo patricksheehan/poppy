@@ -1,7 +1,8 @@
 // Transitland (https://www.transit.land) merges static timetables and live
 // predictions for most agencies, so one client covers every mode.
 import { getJson } from './http.ts';
-import { riderName } from './stopNames.ts';
+import { hasEveryStation, rawStations } from './stations.ts';
+import { BAY_AREA_FEED, riderName } from './stopNames.ts';
 import type { Departure, LatLon, Mode } from './types.ts';
 
 const TRANSITLAND = 'https://transit.land/api/v2/rest';
@@ -47,7 +48,7 @@ const SEARCH_RADII: Record<Mode, number[]> = {
 
 // Agencies often appear in several feeds. In the Bay Area only the regional
 // feed has live predictions for all of them.
-const PREFERRED_FEEDS = ['f-sf~bay~area~rg'];
+const PREFERRED_FEEDS = [BAY_AREA_FEED];
 
 /** A place to board, made up of one or more stops (both sides of the street). */
 export interface StopGroup {
@@ -80,11 +81,33 @@ export async function findStops(
       limit: '1000',
     };
     if (wanted > 1) params.include_routes = 'true';
-    groups = groupStops((await get('/stops', params, access)).stops ?? [], here, mode);
-    if (wanted > 1 && (mode === 'bus' || mode === 'lightRail')) groups = withNewLines(groups);
+    groups = toGroups((await get('/stops', params, access)).stops ?? [], here, mode, wanted);
     if (groups.length >= wanted) break;
   }
   return groups;
+}
+
+/**
+ * Like findStops, but from the list of stations in the app, so at once and for free.
+ * Undefined when the list cannot tell, which is always so for buses.
+ */
+export function findKnownStops(here: LatLon, mode: Mode, wanted = 1): StopGroup[] | undefined {
+  if (mode === 'bus') return undefined;
+  const near = rawStations(mode).map((raw) => {
+    const [lon, lat] = raw.geometry.coordinates;
+    return { raw, distance: distanceMeters(here, { lat, lon }) };
+  });
+  let groups: StopGroup[] = [];
+  for (const radius of SEARCH_RADII[mode]) {
+    groups = toGroups(near.filter((s) => s.distance <= radius).map((s) => s.raw), here, mode, wanted);
+    if (groups.length >= wanted) break;
+  }
+  return groups.length > 0 || hasEveryStation(here) ? groups : undefined;
+}
+
+function toGroups(rawStops: any[], here: LatLon, mode: Mode, wanted: number): StopGroup[] {
+  const groups = groupStops(rawStops, here, mode);
+  return wanted > 1 && (mode === 'bus' || mode === 'lightRail') ? withNewLines(groups) : groups;
 }
 
 function withNewLines(groups: StopGroup[]): StopGroup[] {
@@ -110,7 +133,7 @@ export function groupStops(rawStops: any[], here: LatLon, mode: Mode): StopGroup
     const at = { lat: coords[1], lon: coords[0] };
     const feed = raw.feed_version?.feed?.onestop_id ?? '';
     const routeIds = (raw.route_stops ?? [])
-      .filter((r: any) => modeOf(r.route?.route_type) === mode)
+      .filter((r: any) => (r.route?.mode ?? modeOf(r.route?.route_type)) === mode)
       .map((r: any) => String(r.route.id));
     byId.set(String(place.id), {
       id: String(place.id),
@@ -178,9 +201,18 @@ export async function fetchTransitlandDepartures(
   stopId: string,
   access: Access,
 ): Promise<Departure[]> {
+  return (await fetchDeparturesIfKnown(stopId, access)) ?? [];
+}
+
+/** Undefined when Transitland has no such stop, e.g. because the agency has removed it. */
+export async function fetchDeparturesIfKnown(
+  stopId: string,
+  access: Access,
+): Promise<Departure[] | undefined> {
   const path = `/stops/${encodeURIComponent(stopId)}/departures`;
   const params = { next: '7200', limit: '200' }; // two hours
-  return parseTransitlandDepartures(await get(path, params, access), stopId);
+  const json = await get(path, params, access);
+  return json.stops?.length === 0 ? undefined : parseTransitlandDepartures(json, stopId);
 }
 
 export function parseTransitlandDepartures(json: any, stopId: string): Departure[] {
