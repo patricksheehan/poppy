@@ -20,7 +20,7 @@ export interface Row {
   departures: Departure[];
 }
 
-/** One row per route + destination, each with its next few departures. */
+/** One row per route + destination, each with its next few departures. Soonest first. */
 export function toRows(departures: Departure[], now: number, perRow = 3): Row[] {
   const rows = new Map<string, Row>();
   for (const d of upcoming(departures, now)) {
@@ -33,6 +33,7 @@ export function toRows(departures: Departure[], now: number, perRow = 3): Row[] 
     if (row.departures.length < perRow) row.departures.push(d);
   }
   return [...rows.values()].sort((a, b) =>
+    a.departures[0].time - b.departures[0].time ||
     a.key.localeCompare(b.key, undefined, { numeric: true }),
   );
 }

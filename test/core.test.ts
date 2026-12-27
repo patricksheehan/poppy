@@ -131,6 +131,14 @@ test('rows drop departed vehicles and keep the next three', () => {
   assert.deepEqual(row.departures.map((d) => minutesUntil(d.time, NOW)), [5, 10, 30]);
 });
 
+test('rows are ordered by their next departure, then by name', () => {
+  const at = (route: string, m: number): Departure => ({
+    mode: 'bus', route, destination: 'X', direction: '', stopId: '1', realtime: true, time: NOW + m * 60_000,
+  });
+  const rows = toRows([at('9', -1), at('9', 12), at('14', 5), at('22', 3), at('14', 20), at('7', 5)], NOW);
+  assert.deepEqual(rows.map((r) => r.route), ['22', '7', '14', '9']);
+});
+
 test('nearby: one mode failing leaves the others, and stops are remembered', async () => {
   let searches = 0;
   globalThis.fetch = async (input) => {
