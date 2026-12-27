@@ -55,6 +55,8 @@ export interface StopGroup {
   name: string;
   distanceMeters: number;
   stopIds: string[];
+  /** For those of `stopIds` that are stations: their platforms for this mode. */
+  platformIds?: Record<string, string[]>;
   /** Its lines of this mode. */
   routeIds: string[];
 }
@@ -115,13 +117,15 @@ export function groupStops(rawStops: any[], here: LatLon, mode: Mode): StopGroup
     const routeIds = (raw.route_stops ?? [])
       .filter((r: any) => modeOf(r.route?.route_type) === mode)
       .map((r: any) => String(r.route.id));
+    const known = byId.get(String(place.id));
     byId.set(String(place.id), {
       id: String(place.id),
       name: riderName(place.stop_name ?? raw.stop_name ?? '', feed),
       feed,
       at,
       distance: distanceMeters(here, at),
-      routeIds: [...(byId.get(String(place.id))?.routeIds ?? []), ...routeIds], // of every platform
+      platformIds: [...(known?.platformIds ?? []), ...(raw.parent ? [String(raw.id)] : [])],
+      routeIds: [...(known?.routeIds ?? []), ...routeIds], // of every platform
     });
   }
   let left = [...byId.values()].sort((a, b) => a.distance - b.distance);
@@ -149,6 +153,7 @@ export function groupStops(rawStops: any[], here: LatLon, mode: Mode): StopGroup
       name: nearest.name,
       distanceMeters: nearest.distance,
       stopIds: used.map((s) => s.id),
+      platformIds: Object.fromEntries(used.map((s) => [s.id, s.platformIds])),
       routeIds: [...new Set(used.flatMap((s) => s.routeIds))],
     });
     left = left.filter((s) => !members.includes(s));
@@ -162,6 +167,7 @@ interface Candidate {
   feed: string;
   at: LatLon;
   distance: number;
+  platformIds: string[];
   routeIds: string[];
 }
 
@@ -176,14 +182,28 @@ export function placeKey(name: string): string {
     .join('|');
 }
 
-/** `stopId` is a Transitland id, Onestop ID, or "<feed onestop id>:<gtfs stop_id>". */
+/**
+ * `stopId` is a Transitland id, Onestop ID, or "<feed onestop id>:<gtfs stop_id>".
+ * Transitland gives at most 100 parts of a station, and counts every stairway and
+ * escalator, so big ones such as Powell can lack platforms. Any of `platformIds` that
+ * are missing cost one more request each.
+ */
 export async function fetchTransitlandDepartures(
   stopId: string,
   access: Access,
+  platformIds: string[] = [],
 ): Promise<Departure[]> {
-  const path = `/stops/${encodeURIComponent(stopId)}/departures`;
-  const params = { next: '7200', limit: '200' }; // two hours
-  return parseTransitlandDepartures(await get(path, params, access), stopId);
+  const ask = (id: string) =>
+    get(`/stops/${encodeURIComponent(id)}/departures`, { next: '7200', limit: '200' }, access); // two hours
+  const json = await ask(stopId);
+  const stops: any[] = json.stops ?? [];
+  const given = new Set(stops.flatMap((s) => (s.children ?? []).map((c: any) => String(c.id))));
+  const missing = given.size > 0 ? platformIds.filter((id) => !given.has(id)) : [];
+  const more = await Promise.all(missing.map(ask));
+  return parseTransitlandDepartures(
+    { stops: [...stops, ...more.flatMap((m) => m.stops ?? [])] },
+    stopId,
+  );
 }
 
 export function parseTransitlandDepartures(json: any, stopId: string): Departure[] {

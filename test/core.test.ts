@@ -308,6 +308,41 @@ test('nearby: nearby stations are all shown, even on the same line', async () =>
   assert.equal((await createNearbyLoader({ apiKey: 'key' })(HERE, ['subway'], 2)).length, 2);
 });
 
+test('nearby: platforms that Transitland leaves out of a big station are asked for', async () => {
+  const parent = { id: 90, stop_name: 'Powell', geometry: { coordinates: [-122.4214, 37.7648] } };
+  const asked: string[] = [];
+  let children: any[] = [{ id: 80, departures: [rawDeparture('muni', 0)] }];
+  globalThis.fetch = async (input) => {
+    const id = /stops\/(\d+)\//.exec(String(input))?.[1];
+    if (!id) {
+      return Response.json({ stops: [
+        rawStop(91, 'Powell Street', 37.7648, -122.4214, { parent }),
+        rawStop(92, 'Powell Street', 37.7648, -122.4214, { parent }),
+        rawStop(3, 'Montgomery', 37.7748, -122.4214),
+      ] });
+    }
+    asked.push(id);
+    return Response.json({ stops: [id === '90' ? { children } : { departures: [rawDeparture(id, 1)] }] });
+  };
+  const load = async () => (await createNearbyLoader({ apiKey: 'key' })(HERE, ['subway']))[0];
+  const all = await load();
+  assert.equal(all.stop?.name, 'Powell');
+  assert.equal(all.departures.length, 2);
+  assert.deepEqual(asked, ['90', '91', '92']);
+
+  // Only one direction is missing.
+  asked.length = 0;
+  children = [{ id: 91, departures: [rawDeparture('91', 1)] }];
+  assert.equal((await load()).departures.length, 2);
+  assert.deepEqual(asked, ['90', '92']);
+
+  // Idle, not missing: no more requests for this station.
+  asked.length = 0;
+  children = [{ id: 91, departures: [] }, { id: 92, departures: [] }];
+  assert.equal((await load()).stop?.name, 'Montgomery');
+  assert.deepEqual(asked, ['90', '3']);
+});
+
 test('choice: selecting toggles, and one mode always stays', () => {
   const all = parseChoice(null);
   const bus = toggleSelected(all, 'bus');

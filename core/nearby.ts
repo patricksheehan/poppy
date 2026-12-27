@@ -62,7 +62,7 @@ export function createNearbyLoader(access: Access) {
 
   async function loadStop(stop: StopGroup): Promise<Departure[]> {
     const lists = await Promise.all(
-      stop.stopIds.map((id) => fetchTransitlandDepartures(id, access)),
+      stop.stopIds.map((id) => fetchTransitlandDepartures(id, access, stop.platformIds?.[id])),
     );
     return lists.flat().filter((d) => d.mode === stop.mode);
   }
