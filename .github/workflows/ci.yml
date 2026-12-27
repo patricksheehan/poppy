@@ -50,6 +50,10 @@ jobs:
         run: npm ci
       - if: steps.plan.outputs.deploy == 'yes'
         run: |
+          # Pasted secrets often end in a line break, which Cloudflare rejects.
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID TRANSITLAND_API_KEY; do
+            export "$name=$(printf %s "${!name}" | tr -d '[:space:]')"
+          done
           jq -n '{TRANSITLAND_API_KEY: env.TRANSITLAND_API_KEY}' > "$RUNNER_TEMP/secrets.json"
           npx wrangler deploy --secrets-file "$RUNNER_TEMP/secrets.json"
 
