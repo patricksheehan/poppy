@@ -3,6 +3,7 @@ import { afterEach, test } from 'node:test';
 import { parseBartDepartures } from '../core/bart.ts';
 import { minutesUntil, toRows } from '../core/departures.ts';
 import { fetch511Departures } from '../core/fiveEleven.ts';
+import { findPlaces, parsePlaces } from '../core/geocode.ts';
 import { createNearbyLoader } from '../core/nearby.ts';
 import { modeOf, parseTransitlandDepartures, groupStops, placeKey } from '../core/transitland.ts';
 import type { Departure } from '../core/types.ts';
@@ -190,4 +191,23 @@ test('with a server address, requests go there without a key', async () => {
   };
   await createNearbyLoader({ url: 'https://poppy.example' })(HERE);
   assert.ok(seen.length > 0 && seen.every((u) => u.startsWith('https://poppy.example/stops?')));
+});
+
+test('addresses: labels are readable and duplicates are dropped', () => {
+  const feature = (properties: any, coordinates: any = [-122.4197, 37.765]) => ({ geometry: { coordinates }, properties });
+  const address = { housenumber: '2000', street: 'Mission Street', city: 'San Francisco', state: 'California', country: 'United States' };
+  assert.deepEqual(parsePlaces({ features: [
+    feature(address), feature(address),
+    feature({ name: 'Berlin', city: 'Berlin', country: 'Germany' }, [13.4, 52.5]),
+    feature({ name: 'Broken' }, []),
+  ] }), [
+    { lat: 37.765, lon: -122.4197, label: '2000 Mission Street, San Francisco, California, United States' },
+    { lat: 52.5, lon: 13.4, label: 'Berlin, Germany' },
+  ]);
+  assert.deepEqual(parsePlaces({ features: [] }), []);
+});
+
+test('addresses: a failed search does not blame an API key', async () => {
+  globalThis.fetch = async () => new Response('', { status: 403 });
+  await assert.rejects(findPlaces('x'), /Address search is not working/);
 });

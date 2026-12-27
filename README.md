@@ -22,6 +22,8 @@ Unless it has a server to use (see Deployment), the app asks for a free [Transit
 
 Transitland covers agencies worldwide, so this is not limited to the Bay Area.
 
+If you do not share your location, you can enter an address instead. [Photon](https://photon.komoot.io), a free public service, looks it up.
+
 A refresh uses about 5 requests, or 8 to 9 when you have moved. It refreshes when opened and every 2 minutes while on screen. The free plan allows 10,000 a month.
 
 **Do not build a key into a published app or website,** because anyone could extract it. To spare people from getting their own, deploy the server in `worker/`, which holds the key and shares recent answers between users. They all share your monthly quota.

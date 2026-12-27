@@ -1,2 +1,3 @@
 The Poppy iOS app does not store any user information beyond crash statistics and feedback provided by users.
 Poppy is intended to only provide public information and not to store any information about users or their location.
+If you enter an address, it is sent to Photon (photon.komoot.io) to find its position. The address you choose is saved only on your device.
