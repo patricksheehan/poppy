@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Fragment, useState } from 'react';
 import {
   ActivityIndicator,
+  Linking,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -17,7 +18,7 @@ import type { Place } from '../core/geocode.ts';
 import type { NearbyMode } from '../core/nearby.ts';
 import type { Mode } from '../core/types.ts';
 import { AddressForm } from './AddressForm';
-import { SERVER_URL } from './config';
+import { PRIVACY_URL, SERVER_URL, TRANSITLAND_TERMS_URL } from './config';
 import { KeyForm } from './KeyForm';
 import { colors, text } from './theme';
 import { useApiKey } from './useApiKey';
@@ -132,14 +133,24 @@ function Departures({ apiKey, demo, place, onChangePlace, onChangeKey }: Departu
         {(demo || !SERVER_URL) && (
           <FooterLink label={demo ? 'Use real times' : 'Change API key'} onPress={onChangeKey} />
         )}
+        <View style={styles.footerLinks}>
+          <FooterLink label="Data from Transitland" url={TRANSITLAND_TERMS_URL} />
+          <FooterLink label="Privacy" url={PRIVACY_URL} />
+        </View>
       </View>
     </>
   );
 }
 
-function FooterLink({ label, onPress }: { label: string; onPress: () => void }) {
+/** Opens `url`, or else calls `onPress`. */
+function FooterLink({ label, ...action }: { label: string } & ({ onPress: () => void } | { url: string })) {
+  const isLink = 'url' in action;
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} hitSlop={8}>
+    <Pressable
+      accessibilityRole={isLink ? 'link' : 'button'}
+      onPress={isLink ? () => Linking.openURL(action.url).catch(() => {}) : action.onPress}
+      hitSlop={8}
+    >
       <Text style={[text, styles.footerText, styles.link]}>{label}</Text>
     </Pressable>
   );

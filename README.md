@@ -92,6 +92,7 @@ Until `EXPO_TOKEN` exists, the iOS step is skipped.
 
 - `core/`: fetches and organizes departures. No dependencies.
 - `src/`: the phone app.
+- `public/`: extra website pages. `privacy.html` is the privacy policy, which the app links to. Update it when the app's use of data changes.
 - `sign/`: the LED sign.
 - `worker/`: the server that holds the Transitland key.
 - `legacy-ios/`: the original SwiftUI app and its Home Screen widget. Its bundled BART timetable expired in January 2024, so it shows no departures.
