@@ -1,9 +1,9 @@
-# Opens an issue, which GitHub emails to the repository's owner, when CI on main
-# or the live check fails. Closes it once that workflow passes again.
+# Opens an issue, which GitHub emails to the repository's owner, when CI on main,
+# the live check or the quota check fails. Closes it once that workflow passes again.
 name: Alert
 on:
   workflow_run:
-    workflows: [CI, Live check]
+    workflows: [CI, Live check, Quota]
     types: [completed]
     branches: [main]
 

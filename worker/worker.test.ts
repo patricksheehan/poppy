@@ -23,7 +23,7 @@ function setUp(allowed = true, limits = {}) {
   };
   const env = {
     TRANSITLAND_API_KEY: 'secret', ALLOWED_ORIGINS: 'https://site.example http://localhost:8081',
-    DAILY_REQUESTS: 1000, VISITOR_DAILY_REQUESTS: 1000, VISITOR_HOURLY_REQUESTS: 1000, ...limits,
+    MONTHLY_REQUESTS: 1000, DAILY_REQUESTS: 1000, VISITOR_DAILY_REQUESTS: 1000, VISITOR_HOURLY_REQUESTS: 1000, ...limits,
     LIMITER: { limit: async () => ({ success: allowed }) },
   } as unknown as Env;
   const cache = new TransitCache({ storage } as any, env);
@@ -163,13 +163,13 @@ test('old answers and past spending are deleted', async () => {
   await get(BUS);
   stored.set('/from-an-earlier-version', { body: '', expires: start + HOUR });
   await cache.alarm();
-  assert.equal(stored.size, 3);
+  assert.equal(stored.size, 4);
   Date.now = () => start + HOUR;
   await cache.alarm();
-  assert.deepEqual([...stored.keys()], ['spending']);
+  assert.deepEqual([...stored.keys()].sort(), ['month', 'spending']);
   Date.now = () => start + 24 * HOUR;
   await cache.alarm();
-  assert.equal(stored.size, 0);
+  assert.deepEqual([...stored.keys()], ['month']);
 });
 
 test('an IPv6 customer is one visitor', () => {
@@ -242,7 +242,7 @@ test('failures are reported without details, and not kept', async () => {
   assert.equal((await get(BUS)).status, 429);
   globalThis.fetch = (async () => { throw new Error('offline'); }) as any;
   assert.equal((await get(BUS)).status, 502);
-  assert.deepEqual([...stored.keys()], ['spending']);
+  assert.deepEqual([...stored.keys()].sort(), ['month', 'spending']);
 });
 
 test('when Transitland fails, an older answer will do', async () => {
@@ -258,4 +258,37 @@ test('when Transitland fails, an older answer will do', async () => {
 
 test('visitors over the limit are turned away', async () => {
   assert.equal((await setUp(false).get(BUS)).status, 429);
+});
+
+test('the monthly limit is a hard cap that lasts until the next month', async () => {
+  const calls = fakeTransitland();
+  const at = (time: string) => { Date.now = () => Date.parse(time); };
+  at('2026-12-10T12:00:00Z');
+  const { get, stored, cache } = setUp(true, { MONTHLY_REQUESTS: 2 });
+  const status = async () => (await get('/status')).json();
+  assert.deepEqual(await status(), { month: '2026-12', limit: 2, limitReached: false });
+  await get(BUS);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(await status(), { month: '2026-12', limit: 2, limitReached: true });
+
+  at('2026-12-31T23:00:00Z'); // another day, after the hourly cleaning
+  await cache.alarm();
+  assert.deepEqual([...stored.keys()], ['month']);
+  assert.equal((await get(BUS)).status, 429);
+  assert.equal(calls.length, 2);
+
+  at('2027-01-01T00:00:00Z');
+  assert.deepEqual(await status(), { month: '2027-01', limit: 2, limitReached: false });
+  await get(BUS);
+  assert.equal(calls.length, 4);
+});
+
+test('the monthly count survives a restart', async () => {
+  const calls = fakeTransitland();
+  const first = setUp(true, { MONTHLY_REQUESTS: 2 });
+  await first.get(BUS);
+  const second = setUp(true, { MONTHLY_REQUESTS: 2 });
+  second.stored.set('month', structuredClone(first.stored.get('month')));
+  assert.equal((await second.get(BUS)).status, 429);
+  assert.equal(calls.length, 2);
 });

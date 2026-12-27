@@ -14,6 +14,7 @@ export interface Env {
   /** Separated by spaces. */
   ALLOWED_ORIGINS: string;
   /** Requests to Transitland. See wrangler.jsonc. */
+  MONTHLY_REQUESTS: number;
   DAILY_REQUESTS: number;
   VISITOR_DAILY_REQUESTS: number;
   VISITOR_HOURLY_REQUESTS: number;
@@ -108,14 +109,20 @@ export default {
     }
     if (request.method === 'OPTIONS') return reply(null, 204, origin);
     if (request.method !== 'GET') return reply({ error: 'Method not allowed' }, 405, origin);
-    const nearby = parseNearby(new URL(request.url));
-    if (!nearby) return reply({ error: 'Not found' }, 404, origin);
+    const url = new URL(request.url);
+    const wantsStatus = url.pathname === '/status';
+    const nearby = parseNearby(url);
+    if (!nearby && !wantsStatus) return reply({ error: 'Not found' }, 404, origin);
 
     const address = network(request.headers.get('CF-Connecting-IP') ?? 'unknown');
     const { success } = await env.LIMITER.limit({ key: address });
     if (!success) return reply({ error: 'Too many requests' }, 429, origin);
 
     const cache = env.CACHE.get(env.CACHE.idFromName('shared'));
+    if (wantsStatus) {
+      const status = await cache.fetch('https://cache/status');
+      return reply(status.body, status.status, origin);
+    }
     const answer = await cache.fetch('https://cache/', {
       method: 'POST',
       body: JSON.stringify({ nearby, visitor: await disguise(address, env.TRANSITLAND_API_KEY) }),
@@ -171,6 +178,13 @@ interface Spending {
   visitors: Record<string, { today: number; hour: number; thisHour: number }>;
 }
 
+/** Requests made to Transitland this month. Says nothing about visitors. */
+interface Month {
+  /** Such as "2026-12", in UTC. */
+  month: string;
+  total: number;
+}
+
 /**
  * The shared cache. Cloudflare's ordinary cache does nothing on workers.dev
  * addresses, so this is a Durable Object: a single instance that all requests reach.
@@ -180,6 +194,7 @@ export class TransitCache {
   private env: Env;
   private pending = new Map<string, Promise<Answer>>();
   private spending?: Promise<Spending | undefined>;
+  private month?: Promise<Month>;
 
   constructor(state: DurableObjectState, env: Env) {
     this.storage = state.storage;
@@ -187,6 +202,12 @@ export class TransitCache {
   }
 
   async fetch(request: Request): Promise<Response> {
+    if (new URL(request.url).pathname === '/status') {
+      // For .github/workflows/quota.yml, which reports when the limit is reached.
+      const { month, total } = await this.loadMonth();
+      const limit = this.env.MONTHLY_REQUESTS;
+      return Response.json({ month, limit, limitReached: total >= limit });
+    }
     const { nearby, visitor } = await request.json<Question>();
     const { status, body } = await this.nearby(nearby, visitor);
     return new Response(body, { status });
@@ -230,6 +251,7 @@ export class TransitCache {
   /** Falls back on an older answer when Transitland fails or too much has been spent. */
   private async answer(lookup: Lookup, visitor: string): Promise<Answer> {
     const spending = await this.loadSpending();
+    const month = await this.loadMonth();
     const saved = await this.storage.get<Saved>(lookup.path);
     const age = Date.now() - (saved?.fetchedAt ?? NaN);
     if (saved && age < lookup.cacheSeconds * 1000) return { status: 200, ...saved };
@@ -237,7 +259,7 @@ export class TransitCache {
     // People asking for the same thing at the same moment share one request.
     let answer = this.pending.get(lookup.path);
     if (!answer) {
-      if (!this.spend(spending, visitor)) {
+      if (!this.spend(spending, month, visitor)) {
         return saved && age < STALE_MS ? { status: 200, ...saved } : failure(429, BUSY);
       }
       answer = this.load(lookup).finally(() => this.pending.delete(lookup.path));
@@ -257,21 +279,35 @@ export class TransitCache {
     return fresh;
   }
 
+  private async loadMonth(): Promise<Month> {
+    this.month ??= this.storage.get<Month>(MONTH).then((saved) => saved ?? { month: '', total: 0 });
+    const month = await this.month;
+    // Changed in place, so that requests at the same moment count together.
+    const now = new Date(Date.now()).toISOString().slice(0, 7);
+    if (month.month !== now) Object.assign(month, { month: now, total: 0 });
+    return month;
+  }
+
   /** Counts one request to Transitland, or returns false if that would be too many. */
-  private spend(spending: Spending, visitor: string): boolean {
+  private spend(spending: Spending, month: Month, visitor: string): boolean {
     const hour = Math.floor(Date.now() / HOUR_MS);
     const theirs = spending.visitors[visitor] ?? { today: 0, hour, thisHour: 0 };
     if (theirs.hour !== hour) Object.assign(theirs, { hour, thisHour: 0 });
     if (
+      month.total >= this.env.MONTHLY_REQUESTS ||
       spending.total >= this.env.DAILY_REQUESTS ||
       theirs.today >= this.env.VISITOR_DAILY_REQUESTS ||
       theirs.thisHour >= this.env.VISITOR_HOURLY_REQUESTS
     ) return false;
+    month.total++;
     spending.total++;
     theirs.today++;
     theirs.thisHour++;
     spending.visitors[visitor] = theirs;
-    this.storage.put(SPENDING, spending).catch((e) => console.error('Could not save spending', e));
+    Promise.all([
+      this.storage.put(MONTH, month),
+      this.storage.put(SPENDING, spending),
+    ]).catch((e) => console.error('Could not save spending', e));
     return true;
   }
 
@@ -317,6 +353,7 @@ export class TransitCache {
       if (batch.size === 0) break;
       for (const [key, value] of batch) {
         after = key;
+        if (key === MONTH) continue; // one small entry, which later months reuse
         const keep = 'day' in value
           ? value.day === dayOf(Date.now())
           : Date.now() - value.fetchedAt < HOUR_MS;
@@ -328,6 +365,7 @@ export class TransitCache {
   }
 }
 
+const MONTH = 'month';
 const SPENDING = 'spending'; // cached answers have keys that start with a slash
 
 function failure(status: number, error: string): Answer {
