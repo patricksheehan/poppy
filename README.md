@@ -16,15 +16,15 @@ It comes in two forms that share the same code: a phone app, and an LED sign for
 
 Built with [Expo](https://expo.dev) (React Native and TypeScript), for iOS and Android. You need Node 22.18 or later.
 
-1. Get a free [Transitland API key](https://www.transit.land/documentation).
-2. Copy `.env.example` to `.env` and add the key.
-3. Run `npm install`, then `npx expo start`, and scan the QR code with your phone.
+Run `npm install`, then `npx expo start`, and scan the QR code with your phone.
 
-To look around without a key, set `EXPO_PUBLIC_DEMO=1` in `.env`.
+The app asks for a free [Transitland API key](https://www.transit.land/documentation) and keeps it on the device. You can also try it with made-up times. While developing, you can put the key in `.env` instead (see `.env.example`).
 
 Transitland covers agencies worldwide, so this is not limited to the Bay Area.
 
-**Before publishing to an app store:** the key is built into the app, where anyone can extract it, and everyone would share its 10,000 free requests a month. A refresh uses about 5 requests, or 8 to 9 when you have moved. It refreshes when opened and every 2 minutes while on screen. A public release needs a small server in between to hold the key and cache results.
+A refresh uses about 5 requests, or 8 to 9 when you have moved. It refreshes when opened and every 2 minutes while on screen. The free plan allows 10,000 a month.
+
+**Do not build a key into a published app or website,** because anyone could extract it. To spare people from getting their own, put a small server in between that holds the key and caches results.
 
 ## LED sign
 
@@ -61,6 +61,23 @@ node sign/main.ts sign/examples/bart.json --preview
 - `panel`: `rows`, `cols`, `chain`, `brightness`, `wiring`, `gpioSlowdown`. Try a higher `gpioSlowdown` if the panel flickers.
 
 Gray-brown times come from the timetable. The others are live.
+
+## Deployment
+
+Every push runs the checks. When they pass on `main`, `.github/workflows/ci.yml` also deploys:
+
+**Website**, to GitHub Pages. To set up, go to the repository's Settings > Pages and set Source to "GitHub Actions". You can add a custom domain on the same page, then run the workflow again so that links use it.
+
+**iOS app**, to TestFlight, when the app itself changed. Expo's servers build and sign it. To set up, once, on your own computer:
+
+1. Create a free [Expo account](https://expo.dev/signup). You also need a paid Apple Developer account.
+2. Run `npx eas-cli login`, then `npx eas-cli init`. This adds a project ID to `app.json`.
+3. In `eas.json`, set `submit.production.ios.ascAppId` to the app's Apple ID, a number under App Information in App Store Connect.
+4. Run `npx eas-cli build --platform ios --auto-submit`. Sign in to Apple when asked, and let Expo create the signing certificate and the App Store Connect API key. It stores both for later builds.
+5. Commit and push `app.json` and `eas.json`.
+6. Create an [Expo access token](https://expo.dev/settings/access-tokens) and save it as a repository secret named `EXPO_TOKEN` (Settings > Secrets and variables > Actions).
+
+Until `EXPO_TOKEN` exists, the iOS step is skipped.
 
 ## Code
 

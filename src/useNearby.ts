@@ -1,29 +1,27 @@
 import * as Location from 'expo-location';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { createNearbyLoader, type NearbyMode } from '../core/nearby.ts';
 import { demoNearby } from './demo';
 
-const API_KEY = process.env.EXPO_PUBLIC_TRANSITLAND_API_KEY ?? '';
-export const DEMO = process.env.EXPO_PUBLIC_DEMO === '1';
-
 const REFRESH_MS = 2 * 60_000;
 const TICK_MS = 10_000;
 
-const loadNearby = createNearbyLoader(API_KEY);
-
-async function load(): Promise<NearbyMode[]> {
-  if (DEMO) return demoNearby();
-  if (!API_KEY) throw new Error('Add a Transitland API key to .env, then restart. See the README.');
+async function locate() {
   const { granted } = await Location.requestForegroundPermissionsAsync();
-  if (!granted) throw new Error('Allow location access in Settings to see the stops near you.');
+  if (!granted) throw new Error('Allow location access to see the stops near you.');
   const position =
     (await Location.getLastKnownPositionAsync({ maxAge: 60_000, requiredAccuracy: 200 })) ??
     (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
-  return loadNearby({ lat: position.coords.latitude, lon: position.coords.longitude });
+  return { lat: position.coords.latitude, lon: position.coords.longitude };
 }
 
-export function useNearby() {
+export function useNearby(apiKey: string, demo: boolean) {
+  const load = useMemo((): (() => Promise<NearbyMode[]>) => {
+    if (demo) return async () => demoNearby();
+    const loadNearby = createNearbyLoader(apiKey);
+    return async () => loadNearby(await locate());
+  }, [apiKey, demo]);
   const [modes, setModes] = useState<NearbyMode[]>();
   const [updatedAt, setUpdatedAt] = useState<number>();
   const [error, setError] = useState<string>();
@@ -46,7 +44,7 @@ export function useNearby() {
       setLoading(false);
       busy.current = false;
     }
-  }, []);
+  }, [load]);
 
   useEffect(() => {
     refresh();

@@ -1,12 +1,24 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { minutesUntil, toRows, type Row } from '../core/departures.ts';
 import type { NearbyMode } from '../core/nearby.ts';
 import type { Mode } from '../core/types.ts';
-import { DEMO, useNearby } from './useNearby';
+import { KeyForm } from './KeyForm';
+import { colors, text } from './theme';
+import { useApiKey } from './useApiKey';
+import { useNearby } from './useNearby';
 
 const MODE_INFO = {
   bus: { label: 'Bus', icon: 'bus' },
@@ -18,38 +30,75 @@ export default function App() {
   const [fontsReady, fontError] = useFonts({
     RobotoMono: require('../assets/RobotoMono-Regular.ttf'),
   });
-  const { modes, updatedAt, error, loading, now, refresh } = useNearby();
-  if (!fontsReady && !fontError) return <View style={styles.screen} />;
+  const { apiKey, saveApiKey } = useApiKey();
+  const [demo, setDemo] = useState(process.env.EXPO_PUBLIC_DEMO === '1');
+  const ready = (fontsReady || fontError) && (demo || apiKey !== undefined);
+  if (!ready) return <View style={styles.screen} />;
 
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.screen}>
         <StatusBar style="light" />
-        <ScrollView
-          contentContainerStyle={styles.content}
-          refreshControl={
-            <RefreshControl
-              refreshing={loading && modes !== undefined}
-              onRefresh={refresh}
-              tintColor={colors.orange}
-            />
-          }
-        >
-          {error && <Text style={[styles.text, styles.error]}>{error}</Text>}
-          {!modes && !error && <ActivityIndicator color={colors.orange} style={styles.spinner} />}
-          {modes?.map((m) => (
-            <ModeSection key={m.mode} nearby={m} now={now} />
-          ))}
-        </ScrollView>
+        {demo || apiKey ? (
+          <Departures
+            apiKey={apiKey ?? ''}
+            demo={demo}
+            onChangeKey={() => {
+              setDemo(false);
+              saveApiKey('');
+            }}
+          />
+        ) : (
+          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+            <KeyForm onSave={saveApiKey} onDemo={() => setDemo(true)} />
+          </ScrollView>
+        )}
+      </SafeAreaView>
+    </SafeAreaProvider>
+  );
+}
+
+interface DeparturesProps {
+  apiKey: string;
+  demo: boolean;
+  onChangeKey: () => void;
+}
+
+function Departures({ apiKey, demo, onChangeKey }: DeparturesProps) {
+  const { modes, updatedAt, error, loading, now, refresh } = useNearby(apiKey, demo);
+  return (
+    <>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={loading && modes !== undefined}
+            onRefresh={refresh}
+            tintColor={colors.orange}
+          />
+        }
+      >
+        {error && <Text style={[text, styles.error]}>{error}</Text>}
+        {!modes && !error && <ActivityIndicator color={colors.orange} style={styles.spinner} />}
+        {modes?.map((m) => (
+          <ModeSection key={m.mode} nearby={m} now={now} />
+        ))}
+      </ScrollView>
+      <View style={styles.footer}>
         {updatedAt !== undefined && (
-          <Text style={[styles.text, styles.footer]}>
-            {DEMO ? 'Demo data, not real departures' : `Updated ${ago(now - updatedAt)}`}
+          <Text style={[text, styles.footerText]}>
+            {demo ? 'Made-up times, not real departures' : `Updated ${ago(now - updatedAt)}`}
             {'\n'}
             <Text style={styles.scheduled}>Gray times are from the timetable, not live</Text>
           </Text>
         )}
-      </SafeAreaView>
-    </SafeAreaProvider>
+        <Pressable accessibilityRole="button" onPress={onChangeKey} hitSlop={8}>
+          <Text style={[text, styles.footerText, styles.link]}>
+            {demo ? 'Use real times' : 'Change API key'}
+          </Text>
+        </Pressable>
+      </View>
+    </>
   );
 }
 
@@ -62,11 +111,11 @@ function ModeSection({ nearby, now }: { nearby: NearbyMode; now: number }) {
       <View style={styles.header}>
         <MaterialCommunityIcons name={icon} size={32} color={colors.orange} accessibilityLabel={label} />
         <View style={styles.headerText}>
-          <Text style={[styles.text, styles.stopName]} accessibilityRole="header">
+          <Text style={[text, styles.stopName]} accessibilityRole="header">
             {stop?.name ?? label}
           </Text>
           {stop && (
-            <Text style={[styles.text, styles.distance]}>{miles(stop.distanceMeters)} miles away</Text>
+            <Text style={[text, styles.distance]}>{miles(stop.distanceMeters)} miles away</Text>
           )}
         </View>
       </View>
@@ -74,7 +123,7 @@ function ModeSection({ nearby, now }: { nearby: NearbyMode; now: number }) {
         <DepartureRow key={row.key} row={row} now={now} />
       ))}
       {rows.length === 0 && (
-        <Text style={[styles.text, styles.empty]}>
+        <Text style={[text, styles.empty]}>
           {error ?? (stop ? 'No departures in the next 2 hours' : 'None nearby')}
         </Text>
       )}
@@ -86,11 +135,11 @@ function DepartureRow({ row, now }: { row: Row; now: number }) {
   return (
     <View style={styles.row}>
       <View style={[styles.swatch, { backgroundColor: row.color ?? colors.violet }]} />
-      <Text style={[styles.text, styles.destination]}>
+      <Text style={[text, styles.destination]}>
         {row.route ? `${row.route} ` : ''}
         {row.destination}
       </Text>
-      <Text style={[styles.text, styles.times]}>
+      <Text style={[text, styles.times]}>
         {row.departures.map((d, i) => (
           <Text key={i} style={!d.realtime && styles.scheduled}>
             {i > 0 && ', '}
@@ -111,18 +160,9 @@ function ago(ms: number): string {
   return minutes < 1 ? 'just now' : `${minutes} min ago`;
 }
 
-const colors = {
-  background: '#002B36',
-  divider: '#0B4250',
-  orange: '#FA8205',
-  violet: '#9CA0EC', // the old solarized violet, lightened to be readable
-  gray: '#93A1A1',
-};
-
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 20, gap: 32 },
-  text: { fontFamily: 'RobotoMono', color: colors.violet, fontSize: 17 },
+  content: { padding: 20, gap: 32, width: '100%', maxWidth: 640, alignSelf: 'center' },
   error: { color: colors.orange },
   spinner: { marginTop: 80 },
   section: { gap: 4 },
@@ -143,5 +183,7 @@ const styles = StyleSheet.create({
   times: { textAlign: 'right' },
   scheduled: { color: colors.gray },
   empty: { color: colors.gray, fontSize: 15 },
-  footer: { color: colors.orange, fontSize: 13, textAlign: 'center', padding: 8 },
+  footer: { padding: 8, gap: 6, alignItems: 'center' },
+  footerText: { color: colors.orange, fontSize: 13, textAlign: 'center' },
+  link: { textDecorationLine: 'underline' },
 });

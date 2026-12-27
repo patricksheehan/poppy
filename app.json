@@ -9,13 +9,22 @@
     "ios": {
       "bundleIdentifier": "pjsheehan.Poppy",
       "supportsTablet": true,
-      "config": { "usesNonExemptEncryption": false }
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "pjsheehan.poppy",
-      "adaptiveIcon": { "foregroundImage": "./assets/icon.png", "backgroundColor": "#002B36" }
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#002B36"
+      }
     },
-    "web": { "bundler": "metro" },
+    "web": {
+      "bundler": "metro",
+      "favicon": "./assets/icon.png",
+      "name": "Poppy"
+    },
     "plugins": [
       "expo-font",
       [
@@ -24,6 +33,7 @@
           "locationWhenInUsePermission": "Poppy uses your location to find the nearest transit stops"
         }
       ]
-    ]
+    ],
+    "description": "Next bus, light rail and train departures near you"
   }
 }
