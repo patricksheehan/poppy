@@ -91,14 +91,12 @@ Every push runs the checks. When they pass on `main`, `.github/workflows/ci.yml`
 
 1. Create a free [Expo account](https://expo.dev/signup). You also need a paid Apple Developer account.
 2. Run `npx eas-cli login`, then `npx eas-cli init`. This adds a project ID to `app.json`.
-3. In `eas.json`, set `submit.production.ios.ascAppId` to the app's Apple ID, a number under App Information in App Store Connect.
+3. In a fork, replace the Apple team ID `9ZW3R444U6` wherever it appears in this repository. In `eas.json`, set `submit.production.ios.ascAppId` to the app's Apple ID, a number under App Information in App Store Connect.
 4. Run `npx eas-cli build --platform ios --auto-submit`. Sign in to Apple when asked, and let Expo create the signing certificate and the App Store Connect API key. It stores both for later builds.
 5. Commit and push `app.json` and `eas.json`.
 6. Create an [Expo access token](https://expo.dev/settings/access-tokens) and save it as a repository secret named `EXPO_TOKEN` (Settings > Secrets and variables > Actions).
 
 Until `EXPO_TOKEN` exists, the iOS step is skipped.
-
-Repeat step 4 whenever the app gains a new part to sign, such as the widget, because only an interactive build can register its App Group with Apple.
 
 ## Code
 

@@ -1,4 +1,5 @@
 import Foundation
+import Security
 
 enum Mode: String, Codable {
     case lightRail, subway, train, bus
@@ -83,19 +84,21 @@ struct Place: Codable, Equatable {
     var label: String
 }
 
-/// What the app shares (see src/widget.ios.ts).
-struct Settings {
-    var serverURL: URL?
+/// What the app shares through the Keychain (see src/widget.ios.ts).
+struct Settings: Decodable {
+    var serverUrl: URL?
     var place: Place?
 
     static func load() -> Settings {
-        // The app group is the app's bundle identifier with "group." in front.
-        let app = (Bundle.main.bundleIdentifier ?? "").split(separator: ".").dropLast().joined(separator: ".")
-        let shared = UserDefaults(suiteName: "group.\(app)")
-        return Settings(
-            serverURL: shared?.string(forKey: "serverUrl").flatMap(URL.init(string:)),
-            place: shared?.data(forKey: "place").flatMap { try? JSONDecoder().decode(Place.self, from: $0) }
-        )
+        let query: [CFString: Any] = [
+            kSecClass: kSecClassGenericPassword,
+            kSecAttrService: "app:no-auth", // where expo-secure-store puts it
+            kSecAttrAccount: Data("widget".utf8),
+            kSecReturnData: true,
+        ]
+        var item: CFTypeRef?
+        SecItemCopyMatching(query as CFDictionary, &item)
+        return (item as? Data).flatMap { try? JSONDecoder().decode(Settings.self, from: $0) } ?? Settings()
     }
 }
 

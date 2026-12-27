@@ -104,6 +104,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      # Lets Expo use its stored App Store Connect key to sign new parts, such as the widget.
+      EXPO_APPLE_TEAM_ID: 9ZW3R444U6
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }

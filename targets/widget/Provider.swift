@@ -74,7 +74,7 @@ struct Provider: TimelineProvider {
     }
 
     private func fetch(_ settings: Settings) async throws -> Nearby {
-        guard let server = settings.serverURL else { throw Problem(text: "Open Poppy once to set up this widget.") }
+        guard let server = settings.serverUrl else { throw Problem(text: "Open Poppy once to set up this widget.") }
         let here: CLLocationCoordinate2D
         if let place = settings.place {
             here = .init(latitude: place.lat, longitude: place.lon)
