@@ -46,12 +46,12 @@ final class Shots: XCTestCase {
         app.activate(); sleep(8) // leaving the app reloads the widget
         XCUIDevice.shared.press(.home); sleep(20)
         allow(); sleep(10)
-        dump("final")
-        save("widget-large")
-        add("medium", swipes: 1)
-        sleep(20); allow(); sleep(5)
-        dump("final-medium")
-        save("widget-medium")
+        dump("loaded")
+        // The first load can fail on a busy machine.
+        for i in 0..<8 where home.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Could not' OR label CONTAINS 'Press the' OR label CONTAINS 'Allow location'")).firstMatch.exists {
+            home.buttons["Refresh departures"].firstMatch.tap(); sleep(25)
+            dump("retry-\(i)")
+        }
     }
 
     func add(_ size: String, swipes: Int) {
