@@ -18,7 +18,11 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#002B36"
-      }
+      },
+      "permissions": [
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION"
+      ]
     },
     "web": {
       "bundler": "metro",
@@ -34,6 +38,12 @@
         }
       ]
     ],
-    "description": "Next bus, light rail and train departures near you"
+    "description": "Next bus, light rail and train departures near you",
+    "extra": {
+      "eas": {
+        "projectId": "8a7bc689-306a-4053-a1ee-1c668ebfd00f"
+      }
+    },
+    "owner": "patrick-sheehan"
   }
 }
