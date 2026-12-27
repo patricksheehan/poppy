@@ -16,3 +16,9 @@ for name in ${DEVICES:-"iPhone_17_Pro"}; do
   xcrun simctl shutdown "$id"
 done
 ls -R /tmp/shots
+# Small copies in the log, to see what went wrong.
+set +x
+for f in /tmp/shots/iPhone-17-Pro/debug-*.png; do
+  sips -Z 500 -s format jpeg -s formatOptions 40 "$f" --out /tmp/small.jpg > /dev/null
+  echo "SMALL $(basename "$f") $(base64 -i /tmp/small.jpg | tr -d '\n')"
+done

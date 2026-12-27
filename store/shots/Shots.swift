@@ -41,30 +41,38 @@ final class Shots: XCTestCase {
         XCUIDevice.shared.press(.home); sleep(2)
         XCUIDevice.shared.press(.home); sleep(2)
         home.swipeLeft(); sleep(2) // the page with the most room
-        dump("home")
-        home.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.66)).press(forDuration: 2.5); sleep(2)
-        dump("jiggle")
-        home.buttons["Edit"].firstMatch.tap(); sleep(2)
-        dump("edit")
-        home.buttons["Add Widget"].firstMatch.tap(); sleep(4)
-        dump("gallery")
-        let search = home.searchFields.firstMatch
-        if search.waitForExistence(timeout: 10) { search.tap(); sleep(1); search.typeText("Poppy"); sleep(3) }
-        dump("search")
-        let result = home.cells.matching(NSPredicate(format: "label CONTAINS 'Poppy'")).firstMatch
-        (result.exists ? result : home.staticTexts["Poppy"].firstMatch).tap(); sleep(3)
-        dump("sizes")
-        home.swipeLeft(); sleep(1); home.swipeLeft(); sleep(2)
-        dump("large")
-        home.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).firstMatch.tap(); sleep(3)
-        dump("added")
-        let done = home.buttons["Done"].firstMatch
-        if done.exists { done.tap() } else { XCUIDevice.shared.press(.home) }
+        add("large", swipes: 2)
         sleep(5); dump("alert"); allow()
         app.activate(); sleep(8) // leaving the app reloads the widget
         XCUIDevice.shared.press(.home); sleep(20)
         allow(); sleep(10)
         dump("final")
         save("widget-large")
+        add("medium", swipes: 1)
+        sleep(20); allow(); sleep(5)
+        dump("final-medium")
+        save("widget-medium")
+    }
+
+    func add(_ size: String, swipes: Int) {
+        dump(size + "-home")
+        home.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.7)).press(forDuration: 2.5); sleep(2)
+        dump(size + "-jiggle")
+        home.buttons["Edit"].firstMatch.tap(); sleep(2)
+        dump(size + "-edit")
+        home.buttons["Add Widget"].firstMatch.tap(); sleep(4)
+        dump(size + "-gallery")
+        let search = home.searchFields.firstMatch
+        if search.waitForExistence(timeout: 10) { search.tap(); sleep(1); search.typeText("Poppy"); sleep(3) }
+        dump(size + "-search")
+        let result = home.cells.matching(NSPredicate(format: "label CONTAINS 'Poppy'")).firstMatch
+        (result.exists ? result : home.staticTexts["Poppy"].firstMatch).tap(); sleep(3)
+        dump(size + "-sizes")
+        for _ in 0..<swipes { home.swipeLeft(); sleep(2) }
+        dump(size + "-chosen")
+        home.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).firstMatch.tap(); sleep(3)
+        dump(size + "-added")
+        let done = home.buttons["Done"].firstMatch
+        if done.exists { done.tap() } else { XCUIDevice.shared.press(.home) }
     }
 }
