@@ -1,0 +1,5 @@
+{
+  "source": "bart",
+  "stops": ["16TH"],
+  "labels": { "North": "East Bay", "South": "Daly City" }
+}

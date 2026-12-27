@@ -1,0 +1,182 @@
+import assert from 'node:assert/strict';
+import { afterEach, test } from 'node:test';
+import { parseBartDepartures } from '../core/bart.ts';
+import { minutesUntil, toRows } from '../core/departures.ts';
+import { fetch511Departures } from '../core/fiveEleven.ts';
+import { createNearbyLoader } from '../core/nearby.ts';
+import { modeOf, parseTransitlandDepartures, groupStops, placeKey } from '../core/transitland.ts';
+import type { Departure } from '../core/types.ts';
+
+const NOW = Date.parse('2026-12-27T20:00:00Z');
+const HERE = { lat: 37.7648, lon: -122.4214 };
+const RG = 'f-sf~bay~area~rg';
+const realFetch = globalThis.fetch;
+afterEach(() => { globalThis.fetch = realFetch; });
+
+const rawStop = (id: number, name: string, lat: number, lon: number, extra = {}) => ({
+  id, stop_name: name, geometry: { coordinates: [lon, lat] },
+  feed_version: { feed: { onestop_id: RG } }, ...extra,
+});
+
+const rawDeparture = (trip: string, type: number, extra: any = {}) => ({
+  service_date: '2026-12-27', stop_sequence: 1, schedule_relationship: 'SCHEDULED',
+  departure: { scheduled_utc: '2026-12-27T20:10:00Z', estimated_utc: null },
+  ...extra,
+  trip: {
+    trip_id: trip, trip_headsign: 'Downtown', direction_id: 0,
+    route: { route_short_name: '14', route_type: type, route_color: '005B95' }, ...extra.trip,
+  },
+});
+
+test('route types map to the three modes', () => {
+  assert.deepEqual([0, 1, 2, 3, 5, 11, 700, 900].map(modeOf),
+    ['lightRail', 'train', 'train', 'bus', 'lightRail', 'bus', 'bus', 'lightRail']);
+  assert.equal(modeOf(4), undefined); // ferry
+});
+
+test('street corners match whichever way round they are named', () => {
+  assert.equal(placeKey('Mission St & 16th St'), placeKey('16th Street / Mission'));
+  assert.equal(placeKey('Broadway & 14th St (12th St BART)'), placeKey('Broadway & 14th St'));
+  assert.notEqual(placeKey('Mission St & 16th St'), placeKey('Mission St & 15th St'));
+});
+
+test('nearest stop is chosen by distance and includes the other side of the street', () => {
+  const [group] = groupStops([
+    rawStop(1, 'Mission St & 20th St', 37.7587, -122.4190),
+    rawStop(2, 'Mission St & 16th St', 37.7650, -122.4197),
+    rawStop(3, '16th St & Mission St', 37.7652, -122.4199),
+    rawStop(4, 'Mission St & 15th St', 37.7662, -122.4199),
+  ], HERE, 'bus');
+  assert.deepEqual(group.stopIds.sort(), ['2', '3']);
+});
+
+test('platforms collapse into their station', () => {
+  const parent = { id: 90, stop_name: '16th Street / Mission', geometry: { coordinates: [-122.4197, 37.765] } };
+  const [group] = groupStops([
+    rawStop(91, 'Platform 1', 37.765, -122.4197, { parent }),
+    rawStop(92, 'Platform 2', 37.765, -122.4197, { parent }),
+  ], HERE, 'train');
+  assert.deepEqual(group.stopIds, ['90']);
+  assert.equal(group.name, '16th Street / Mission');
+});
+
+test('a stop that is in two feeds is used once, from the feed with live data', () => {
+  const other = { feed_version: { feed: { onestop_id: 'f-sfmta' } } };
+  const [group] = groupStops([
+    rawStop(1, 'Mission St & 16th St', 37.7649, -122.4205, other),
+    rawStop(2, 'Mission St & 16th St', 37.7650, -122.4204),
+  ], HERE, 'bus');
+  assert.deepEqual(group.stopIds, ['2']);
+});
+
+test('Transitland: live time wins, cancellations go, platforms are merged', () => {
+  const result = parseTransitlandDepartures({
+    stops: [{
+      departures: [],
+      children: [
+        { departures: [rawDeparture('a', 3, { departure: { scheduled_utc: '2026-12-27T20:10:00Z', estimated_utc: '2026-12-27T20:12:00Z' } })] },
+        { departures: [
+          rawDeparture('a', 3), // same trip again
+          rawDeparture('b', 3, { schedule_relationship: 'SKIPPED' }),
+          rawDeparture('c', 3, { trip: { schedule_relationship: 'CANCELED' } }),
+          rawDeparture('d', 4), // ferry
+          rawDeparture('e', 3),
+        ] },
+      ],
+    }],
+  }, '90');
+  assert.equal(result.length, 2);
+  assert.deepEqual(result.map((d) => [minutesUntil(d.time, NOW), d.realtime]), [[12, true], [10, false]]);
+  assert.equal(result[0].color, '#005B95');
+});
+
+test('BART: minutes, "Leaving" and cancelled trains', () => {
+  const estimate = (minutes: string, cancelflag = '0') => ({ minutes, direction: 'North', hexcolor: '#ffff33', cancelflag });
+  const result = parseBartDepartures({ root: { station: [{ abbr: '16TH', etd: [
+    { destination: 'Antioch', estimate: [estimate('Leaving'), estimate('7'), estimate('9', '1')] },
+  ] }] } }, NOW);
+  assert.deepEqual(result.map((d) => minutesUntil(d.time, NOW)), [0, 7]);
+  assert.throws(() => parseBartDepartures({ root: { message: { error: { text: 'Invalid orig' } } } }, NOW), /Invalid orig/);
+});
+
+test('BART: a station with no trains left is empty, not an error', () => {
+  assert.deepEqual(parseBartDepartures({ root: { station: [{ abbr: '16TH' }] } }, NOW), []);
+});
+
+test('511: reads JSON that starts with a byte order mark', async () => {
+  globalThis.fetch = async () => new Response('\uFEFF' + JSON.stringify({ ServiceDelivery: { StopMonitoringDelivery: {
+    MonitoredStopVisit: [{ MonitoredVehicleJourney: {
+      LineRef: '14', DirectionRef: 'IB', DestinationName: 'Ferry Plaza',
+      MonitoredCall: { ExpectedArrivalTime: '2026-12-27T20:04:00Z', AimedArrivalTime: '2026-12-27T20:02:00Z' },
+    } }],
+  } } }));
+  const [d] = await fetch511Departures('SF', '15553', 'secret');
+  assert.deepEqual([d.route, d.destination, d.direction, minutesUntil(d.time, NOW), d.realtime],
+    ['14', 'Ferry Plaza', 'IB', 4, true]);
+});
+
+test('errors do not leak the API key', async () => {
+  globalThis.fetch = async () => new Response('', { status: 401 });
+  await assert.rejects(fetch511Departures('SF', '1', 'secret'), (e: Error) =>
+    /rejected the API key/.test(e.message) && !e.message.includes('secret'));
+});
+
+test('rows drop departed vehicles and keep the next three', () => {
+  const at = (m: number): Departure => ({
+    mode: 'bus', route: '14', destination: 'X', direction: '', stopId: '1', realtime: true, time: NOW + m * 60_000,
+  });
+  const [row] = toRows([at(30), at(-1), at(5), at(10), at(50)], NOW);
+  assert.deepEqual(row.departures.map((d) => minutesUntil(d.time, NOW)), [5, 10, 30]);
+});
+
+test('nearby: one mode failing leaves the others, and stops are remembered', async () => {
+  let searches = 0;
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith('/departures')) {
+      const type = url.pathname.includes('/1/') ? 3 : 1;
+      return Response.json({ stops: [{ departures: [rawDeparture('a', type)] }] });
+    }
+    searches++;
+    const types = url.searchParams.get('served_by_route_types')!.split(',');
+    if (types.includes('0')) return new Response('', { status: 500 });
+    return Response.json({ stops: [rawStop(types.includes('3') ? 1 : 2, 'A & B', 37.765, -122.42)] });
+  };
+  const load = createNearbyLoader('key');
+  const [bus, lightRail, train] = await load(HERE);
+  assert.equal(bus.departures.length, 1);
+  assert.match(lightRail.error!, /500/);
+  assert.equal(train.departures[0].mode, 'train');
+  assert.equal(searches, 3);
+  await load(HERE);
+  assert.equal(searches, 4); // only the failed mode searches again
+});
+
+test('nearby: an idle stop is skipped for the next one with departures', async () => {
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith('/departures')) {
+      return Response.json({ stops: [{ departures: url.pathname.includes('/1/') ? [] : [rawDeparture('a', 3)] }] });
+    }
+    return Response.json({ stops: [rawStop(1, 'A & B', 37.7648, -122.4214), rawStop(2, 'A & C', 37.7655, -122.4214)] });
+  };
+  const [bus, lightRail] = await createNearbyLoader('key')(HERE);
+  assert.equal(bus.stop?.name, 'A & C');
+  assert.equal(lightRail.stop?.name, 'A & B'); // nothing anywhere: name the nearest
+  assert.equal(lightRail.departures.length, 0);
+});
+
+test("BART's colour codes are not shown as line names", () => {
+  const route = { route_short_name: 'Blue-N', route_type: 1 };
+  const [d] = parseTransitlandDepartures({ stops: [{ departures: [rawDeparture('a', 1, { trip: { route } })] }] }, '1');
+  assert.equal(d.route, '');
+});
+
+test('adjacent platforms are paired even when their names differ', () => {
+  const [group] = groupStops([
+    rawStop(1, 'East Portal', 37.76480, -122.4214),
+    rawStop(2, 'Park Station', 37.76487, -122.4214),
+    rawStop(3, 'Next Stop', 37.76600, -122.4214),
+  ], HERE, 'lightRail');
+  assert.deepEqual(group.stopIds, ['1', '2']);
+});
