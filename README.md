@@ -102,6 +102,12 @@ Every push runs the checks. When they pass on `main`, `.github/workflows/ci.yml`
 
 Until `EXPO_TOKEN` exists, the iOS step is skipped.
 
+### Monitoring
+
+`.github/workflows/live.yml` checks four times a day that the server gives upcoming departures and that the website loads. On the 1st of each month it also sends a fresh build to TestFlight, where builds expire after 90 days. In a fork, change the addresses in it.
+
+When that check or CI on `main` fails, `alert.yml` opens an issue assigned to the repository's owner, which GitHub emails to them. It closes the issue once the workflow passes again. To test this, run "Live check" from the Actions tab with "Fail on purpose" ticked.
+
 ## Code
 
 - `core/`: fetches and organizes departures. No dependencies.

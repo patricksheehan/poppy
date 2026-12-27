@@ -1,0 +1,75 @@
+# Checks four times a day that the published app has what it needs, and sends a
+# fresh build to TestFlight each month, because builds there expire after 90 days.
+# alert.yml reports failures.
+name: Live check
+on:
+  schedule:
+    - cron: '43 1,5,17,21 * * *' # UTC. Daytime and evening in California, when BART runs.
+    - cron: '23 18 1 * *' # monthly TestFlight build
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: Send a fresh build to TestFlight
+        type: boolean
+      fail:
+        description: Fail on purpose, to test the alert
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.event.schedule != '23 18 1 * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - if: inputs.fail
+        run: |
+          echo "::error::Failed on purpose, to test the alert."
+          exit 1
+      # Goes through the server to Transitland and back, as the app and widget do.
+      # Uses about 5 requests of the monthly quota.
+      - name: Departures
+        run: |
+          url='https://poppy-api.poppy-transit.workers.dev/nearby?lat=37.7648&lon=-122.4214&modes=subway,bus'
+          for try in 1 2 3; do
+            if curl -sS --max-time 60 "$url" -o answer.json && jq -e '
+              (now * 1000) as $now
+              | [.modes[] | select(any(.rows[]?.departures[]?; .time > $now)) | .mode]
+              | sort == ["bus", "subway"]' answer.json; then exit 0; fi
+            head -c 1000 answer.json || true
+            if [ "$try" -lt 3 ]; then sleep 90; fi
+          done
+          echo "::error::The server gives no upcoming BART and bus departures at 16th Street / Mission."
+          exit 1
+      - name: Website
+        if: always() && !inputs.fail
+        run: |
+          site=https://patricksheehan.co/poppy
+          get() { curl -fsSL --retry 3 --retry-all-errors --retry-delay 20 --max-time 30 "$1"; }
+          get "$site/privacy.html" > /dev/null
+          get "$site/terms.html" > /dev/null
+          get "$site/" > index.html
+          script=$(grep -o '/_expo/static/js/web/[^"]*\.js' index.html | head -1)
+          [ -n "$script" ]
+          get "$site$script" > /dev/null
+
+  testflight:
+    if: github.event.schedule == '23 18 1 * *' || inputs.testflight
+    runs-on: ubuntu-latest
+    permissions: { actions: write }
+    steps:
+      # A manual run of CI always builds the iOS app, even if it did not change.
+      - run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main
+        env: { GH_TOKEN: '${{ github.token }}' }
+
+  # GitHub turns off schedules in public repositories after 60 days without
+  # activity. Enabling the workflow again is meant to restart that count.
+  stay-on:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions: { actions: write }
+    steps:
+      - run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/live.yml/enable"
+        env: { GH_TOKEN: '${{ github.token }}' }

@@ -1,0 +1,41 @@
+# Opens an issue, which GitHub emails to the repository's owner, when CI on main
+# or the live check fails. Closes it once that workflow passes again.
+name: Alert
+on:
+  workflow_run:
+    workflows: [CI, Live check]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  issues: write
+
+concurrency: { group: alert }
+
+jobs:
+  alert:
+    # Pull requests from a fork's main branch would match too.
+    if: github.event.workflow_run.event != 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+      TITLE: ${{ github.event.workflow_run.name }} is failing
+      RESULT: ${{ github.event.workflow_run.conclusion }}
+      RUN_URL: ${{ github.event.workflow_run.html_url }}
+    steps:
+      - run: |
+          open=$(gh issue list --state open --author 'app/github-actions' --limit 100 --json number,title \
+            --jq 'map(select(.title == env.TITLE)) | .[0].number // empty')
+          case "$RESULT" in
+            failure | timed_out | startup_failure)
+              if [ -z "$open" ]; then
+                gh issue create --title "$TITLE" --assignee "$OWNER" \
+                  --body "@$OWNER, see what went wrong: $RUN_URL. This closes by itself once it passes again."
+              fi ;;
+            success)
+              if [ -n "$open" ]; then
+                gh issue close "$open" --comment "Passing again: $RUN_URL"
+              fi ;;
+          esac
