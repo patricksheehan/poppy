@@ -21,7 +21,7 @@ import type { Place } from '../core/geocode.ts';
 import type { NearbyMode } from '../core/nearby.ts';
 import { MODES, type Mode } from '../core/types.ts';
 import { AddressForm } from './AddressForm';
-import { PRIVACY_URL, SERVER_URL, TERMS_URL, TRANSITLAND_TERMS_URL } from './config';
+import { PRIVACY_URL, SERVER_URL, SUPPORT_URL, TERMS_URL, TRANSITLAND_TERMS_URL } from './config';
 import { KeyForm } from './KeyForm';
 import { ModeIcon } from './ModeIcon';
 import { colors, text } from './theme';
@@ -188,6 +188,7 @@ function Departures(props: DeparturesProps) {
             <View style={styles.footerLinks}>
               <FooterLink label="Data from Transitland" url={TRANSITLAND_TERMS_URL} />
               <FooterLink label="Privacy" url={PRIVACY_URL} />
+              <FooterLink label="Support" url={SUPPORT_URL} />
               {Platform.OS === 'web' && <FooterLink label="Terms" url={TERMS_URL} />}
             </View>
           </>
