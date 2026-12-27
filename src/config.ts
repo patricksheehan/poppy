@@ -9,5 +9,7 @@ export const SERVER_URL: string =
 export const PRIVACY_URL = 'https://patricksheehan.co/poppy/privacy.html';
 /** Terms and data sources: public/terms.html. */
 export const TERMS_URL = 'https://patricksheehan.co/poppy/terms.html';
+/** Where people can get help. Apple requires a way to reach the developer from the app. */
+export const CONTACT_URL = 'https://github.com/patricksheehan/poppy/issues';
 /** Transitland's terms ask for a visible credit that links here. */
 export const TRANSITLAND_TERMS_URL = 'https://www.transit.land/terms';

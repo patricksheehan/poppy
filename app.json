@@ -8,7 +8,6 @@
     "backgroundColor": "#002B36",
     "ios": {
       "bundleIdentifier": "pjsheehan.Poppy",
-      "supportsTablet": true,
       "config": {
         "usesNonExemptEncryption": false
       },
@@ -40,7 +39,11 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Poppy uses your location to find the nearest transit stops"
+          "locationWhenInUsePermission": "Poppy sends your location to its server, and an approximate location to Transitland, to find the nearest transit stops. It is not linked to you.",
+          "locationAlwaysPermission": false,
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationFullAccuracyPermission": false,
+          "motionUsagePermission": false
         }
       ],
       "@bacons/apple-targets"
