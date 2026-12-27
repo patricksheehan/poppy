@@ -39,12 +39,9 @@ struct ToggleModeIntent: AppIntent {
             var choice = Choice.load()
             choice.toggle(mode)
             choice.save()
-            // First show the new stops, then load their times. iOS shows nothing new while a
-            // timeline is loading, so this takes two. The pause lets the first one be drawn.
-            Loading.begin()
-            WidgetCenter.shared.reloadAllTimelines() // the others share the choice
-            try? await Task.sleep(for: .milliseconds(600))
-            Loading.end()
+            Loading.pressed()
+            // The others share the choice. For this widget it adds to the reload that iOS does
+            // after any press, which makes the two timelines that Loading needs.
             WidgetCenter.shared.reloadAllTimelines()
         }
         return .result()

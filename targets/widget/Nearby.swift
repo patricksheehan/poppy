@@ -150,16 +150,42 @@ struct Saved: Codable {
     }
 }
 
-/// Whether widgets should show the new choice at once, without waiting for its times.
+/// After a mode button is pressed, each size of widget first gets a timeline without times, then a
+/// real one. iOS runs both only once the button's action has ended, so they cannot overlap with it.
 enum Loading {
-    private static let key = "loadingUntil"
+    private static let pressedKey = "pressed"
+    private static let stagesKey = "loadingStages"
+    private static let lock = NSLock()
 
-    /// Ends by itself, in case iOS stops the widget before `end`.
-    static func begin() { UserDefaults.standard.set(Date.now.addingTimeInterval(3), forKey: key) }
-    static func end() { UserDefaults.standard.removeObject(forKey: key) }
+    static func pressed() {
+        lock.withLock {
+            UserDefaults.standard.set(Date.now, forKey: pressedKey)
+            UserDefaults.standard.removeObject(forKey: stagesKey)
+        }
+    }
 
-    static var isOn: Bool {
-        (UserDefaults.standard.object(forKey: key) as? Date).map { $0 > .now } ?? false
+    /// True once for each size after a press. Any later timeline should have the times.
+    static func isFirstTimeline(for size: String) -> Bool {
+        lock.withLock {
+            guard let pressed = UserDefaults.standard.object(forKey: pressedKey) as? Date,
+                  (0..<5).contains(-pressed.timeIntervalSinceNow) else { return false }
+            let isFirst = stages[size] == nil
+            setStage(isFirst ? "waiting" : "started", for: size)
+            return isFirst
+        }
+    }
+
+    /// Whether iOS has yet to ask for the timeline with the times.
+    static func isWaiting(for size: String) -> Bool {
+        lock.withLock { stages[size] == "waiting" }
+    }
+
+    private static var stages: [String: String] {
+        UserDefaults.standard.dictionary(forKey: stagesKey) as? [String: String] ?? [:]
+    }
+
+    private static func setStage(_ stage: String, for size: String) {
+        UserDefaults.standard.set(stages.merging([size: stage]) { $1 }, forKey: stagesKey)
     }
 }
 

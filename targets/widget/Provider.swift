@@ -34,25 +34,34 @@ struct Provider: AppIntentTimelineProvider {
 
     func snapshot(for intent: ModesIntent, in context: Context) async -> Entry {
         if context.isPreview { return .sample(at: .now) }
-        return await timeline(for: intent, in: context).entries[0]
+        return await load(in: context).entries[0]
     }
 
     func timeline(for intent: ModesIntent, in context: Context) async -> Timeline<Entry> {
+        let size = context.family.description
+        guard Loading.isFirstTimeline(for: size) else { return await load(in: context) }
+        // iOS usually asks again by itself. If it has not soon, ask it to.
+        ProcessInfo.processInfo.performExpiringActivity(withReason: "Load departures") { expired in
+            if expired { return }
+            Thread.sleep(forTimeInterval: 1)
+            if Loading.isWaiting(for: size) { WidgetCenter.shared.reloadAllTimelines() }
+        }
+        return loadingTimeline(in: context)
+    }
+
+    private func load(in context: Context) async -> Timeline<Entry> {
         let choice = Choice.load()
         let modes = choice.shown
         let settings = Settings.load()
-        let stopsEach = choice.selected == nil ? 1 : Self.stops(in: context.family)
-        if Loading.isOn {
-            return loadingTimeline(Saved.expectedStops(place: settings.place, modes: modes, stopsEach: stopsEach), choice)
-        }
+        let stopsEach = Self.stopsEach(choice, context.family)
         do {
             let nearby = try await fetch(modes, stopsEach: stopsEach, settings)
             let saved = Saved(nearby: nearby, date: nearby.updated, place: settings.place, modes: modes)
             saved.store()
-            return timeline(saved, choice, refreshAfter: Self.refreshMinutes)
+            return Timeline(entries: countdown(saved, choice), policy: .after(.now.addingTimeInterval(Self.refreshMinutes * 60)))
         } catch {
             if let saved = Saved.load(place: settings.place, modes: modes) {
-                return timeline(saved, choice, refreshAfter: Self.retryMinutes)
+                return Timeline(entries: countdown(saved, choice), policy: .after(.now.addingTimeInterval(Self.retryMinutes * 60)))
             }
             let text = (error as? Problem)?.text ?? "Could not load departures."
             return Timeline(
@@ -62,31 +71,42 @@ struct Provider: AppIntentTimelineProvider {
         }
     }
 
-    /// How many stops of one mode fit. The server gives at most 4.
-    private static func stops(in family: WidgetFamily) -> Int { family == .systemLarge ? 4 : 2 }
+    /// How many stops of each mode fit. The server gives at most 4.
+    private static func stopsEach(_ choice: Choice, _ family: WidgetFamily) -> Int {
+        choice.selected == nil ? 1 : family == .systemLarge ? 4 : 2
+    }
 
-    /// Shown until ToggleModeIntent asks for another timeline, which has the times.
-    private func loadingTimeline(_ stops: [NearbyMode], _ choice: Choice) -> Timeline<Entry> {
+    /// The new choice's stops, without waiting for their times.
+    private func loadingTimeline(in context: Context) -> Timeline<Entry> {
+        let choice = Choice.load()
+        let place = Settings.load().place
+        let stops = Saved.expectedStops(place: place, modes: choice.shown, stopsEach: Self.stopsEach(choice, context.family))
         let now = Date.now
-        let entries = (0..<30).map { second in
+        let pulses = 15
+        var entries = (0..<pulses).map { second in
             Entry(date: now.addingTimeInterval(Double(second)), choice: choice, content: .loading(stops, dim: second % 2 == 1))
         }
-        // In case the other request is lost.
-        return Timeline(entries: entries, policy: .after(now.addingTimeInterval(10)))
+        // If the times still have not come, show the last ones instead of loading forever.
+        let end = now.addingTimeInterval(Double(pulses))
+        if let saved = Saved.load(place: place, modes: choice.shown) {
+            entries += countdown(saved, choice, from: end)
+        } else {
+            entries.append(Entry(date: end, choice: choice, content: .message("Press the refresh button to load departures.")))
+        }
+        return Timeline(entries: entries, policy: .after(now.addingTimeInterval(2)))
     }
 
     /// One entry a minute, so the countdown runs without asking the server again.
-    private func timeline(_ saved: Saved, _ choice: Choice, refreshAfter minutes: Double) -> Timeline<Entry> {
-        let now = Date.now
+    private func countdown(_ saved: Saved, _ choice: Choice, from start: Date = .now) -> [Entry] {
         let end = saved.date.addingTimeInterval(Saved.usableSeconds)
-        var entries = stride(from: now, to: end, by: 60).map { date in
+        var entries = stride(from: start, to: end, by: 60).map { date in
             let modes = saved.nearby.upcoming(at: date)
             return Entry(date: date, choice: choice, content: modes.isEmpty
                 ? .message("No departures nearby in the next 2 hours.")
                 : .departures(modes, updated: saved.date))
         }
-        entries.append(Entry(date: end, choice: choice, content: .message("These times are out of date.")))
-        return Timeline(entries: entries, policy: .after(now.addingTimeInterval(minutes * 60)))
+        entries.append(Entry(date: max(start, end), choice: choice, content: .message("These times are out of date.")))
+        return entries
     }
 
     private func fetch(_ modes: [Mode], stopsEach: Int, _ settings: Settings) async throws -> Nearby {
