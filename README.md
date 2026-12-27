@@ -32,9 +32,11 @@ A refresh uses about 7 requests, or 12 when you have moved. It refreshes when op
 
 Shows the same departures on the Home Screen, in three sizes. It needs iOS 17 and a server (see Deployment), and you have to open the app once first. When you add it, allow it to use your location, or enter an address in the app.
 
+To choose which kinds it shows, touch and hold it, then tap Edit Widget. Fewer kinds load faster and use fewer requests.
+
 To see it without unlocking, add it to the Today View, then swipe right on the Lock Screen.
 
-It counts down by itself, and asks for new times about every 15 minutes, though iOS decides exactly when and allows about 40 to 70 a day. Tap the button at the bottom to get new times at once; iOS ignores it while the phone is locked. Each refresh uses about 7 requests of the server's monthly quota, so one busy widget can use 8,000 to 15,000 a month.
+It counts down by itself, and asks for new times about every 15 minutes, though iOS decides exactly when and allows about 40 to 70 a day. Tap the button at the bottom to get new times at once; iOS ignores it while the phone is locked. With all four kinds, each refresh uses about 7 requests of the server's monthly quota, so one busy widget can use 8,000 to 15,000 a month.
 
 The widget is written in Swift and does not run in Expo Go. On a Mac with Xcode, run `npx expo run:ios`.
 

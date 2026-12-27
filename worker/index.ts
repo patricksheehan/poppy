@@ -4,7 +4,7 @@
 
 import { toRows } from '../core/departures.ts';
 import { createNearbyLoader } from '../core/nearby.ts';
-import type { LatLon } from '../core/types.ts';
+import { MODES, type LatLon, type Mode } from '../core/types.ts';
 
 export interface Env {
   TRANSITLAND_API_KEY: string;
@@ -23,14 +23,24 @@ interface Lookup {
   cacheSeconds: number;
 }
 
-/** `/nearby?lat=&lon=` is everything the iOS widget shows, in one small answer. */
-export function parseNearby(url: URL): LatLon | undefined {
+interface Nearby {
+  here: LatLon;
+  modes: Mode[];
+}
+
+/**
+ * `/nearby?lat=&lon=` is everything the iOS widget shows, in one small answer.
+ * `&modes=subway,bus` limits it to those, which is faster and costs fewer requests.
+ */
+export function parseNearby(url: URL): Nearby | undefined {
   if (url.pathname !== '/nearby') return undefined;
   const here = {
     lat: parseFloat(url.searchParams.get('lat') ?? ''),
     lon: parseFloat(url.searchParams.get('lon') ?? ''),
   };
-  return isOnEarth(here) ? here : undefined;
+  const wanted = url.searchParams.get('modes')?.split(',');
+  const modes = wanted ? MODES.filter((mode) => wanted.includes(mode)) : MODES;
+  return isOnEarth(here) && modes.length > 0 ? { here, modes } : undefined;
 }
 
 function isOnEarth({ lat, lon }: LatLon): boolean {
@@ -94,7 +104,7 @@ export default {
 const NEARBY_PER_ROW = 12;
 
 interface Question {
-  nearby?: LatLon;
+  nearby?: Nearby;
   lookup?: Lookup;
 }
 
@@ -124,7 +134,7 @@ export class TransitCache {
   }
 
   /** Runs here, not in the Worker, because Workers get little computing time on the free plan. */
-  private async nearby(here: LatLon): Promise<Answer> {
+  private async nearby({ here, modes: wanted }: Nearby): Promise<Answer> {
     const load = createNearbyLoader({
       request: async (path, params) => {
         const lookup = parseLookup(new URL(`https://cache${path}?${new URLSearchParams(params)}`));
@@ -134,7 +144,7 @@ export class TransitCache {
         if (status !== 200) throw new Error(json.error);
         return json;
       },
-    });
+    }, wanted);
     try {
       const now = Date.now();
       const modes = (await load(here)).map(({ mode, stop, departures, error }) => ({
