@@ -39,7 +39,7 @@ export function modeOf(routeType: number): Mode | undefined {
 
 // Look close by first and widen only when nothing is there.
 const SEARCH_RADII: Record<Mode, number[]> = {
-  bus: [400, 1_600],
+  bus: [800, 1_600],
   lightRail: [1_600, 5_000],
   subway: [3_200, 25_000],
   train: [3_200, 25_000],
@@ -55,7 +55,7 @@ export interface StopGroup {
   name: string;
   distanceMeters: number;
   stopIds: string[];
-  /** Its lines of this mode. Empty unless findStops was asked for several stops. */
+  /** Its lines of this mode. */
   routeIds: string[];
 }
 
@@ -78,18 +78,21 @@ export async function findStops(
       served_by_route_types: ROUTE_TYPES[mode].join(','),
       // Results are not in distance order, so a truncated page could miss the nearest.
       limit: '1000',
+      // Even for one stop, so that asking for more of them later can reuse the answer.
+      include_routes: 'true',
     };
-    if (wanted > 1) params.include_routes = 'true';
     groups = groupStops((await get('/stops', params, access)).stops ?? [], here, mode);
-    if (wanted > 1 && (mode === 'bus' || mode === 'lightRail')) groups = withNewLines(groups);
+    if (wanted > 1) groups = withNewLines(groups);
     if (groups.length >= wanted) break;
   }
   return groups;
 }
 
-function withNewLines(groups: StopGroup[]): StopGroup[] {
+/** Leaves out street stops that only repeat the lines of earlier ones. Keeps all stations. */
+export function withNewLines(groups: StopGroup[]): StopGroup[] {
   const seen = new Set<string>();
-  return groups.filter(({ routeIds }) => {
+  return groups.filter(({ mode, routeIds }) => {
+    if (mode !== 'bus' && mode !== 'lightRail') return true;
     const isNew = routeIds.length === 0 || routeIds.some((id) => !seen.has(id));
     routeIds.forEach((id) => seen.add(id));
     return isNew;

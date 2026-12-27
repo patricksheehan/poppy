@@ -87,6 +87,17 @@ test('the key goes to Transitland and never to the visitor; answers are shared',
   }
 });
 
+test('choosing one mode after seeing all of them reuses the stops', async () => {
+  const calls = fakeTransitland();
+  const { get } = setUp();
+  await get('/nearby?lat=37.7648&lon=-122.4214');
+  const before = calls.length;
+  await get(`${BUS}&stops=1`);
+  assert.equal(calls.length, before);
+  await get(`${BUS}&stops=4`); // looks wider, because there is only one stop
+  assert.ok(calls.slice(before).every(({ url }) => url.searchParams.get('radius') === '1600'));
+});
+
 test("Transitland's own answers are not given out", async () => {
   const calls = fakeTransitland();
   const { get } = setUp();

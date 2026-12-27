@@ -280,7 +280,7 @@ test('nearby: several stops of one mode skip corners with the same lines, and lo
     }
     searches++;
     assert.equal(url.searchParams.get('include_routes'), 'true');
-    return Response.json({ stops: url.searchParams.get('radius') === '400' ? near : [...near, ...far] });
+    return Response.json({ stops: url.searchParams.get('radius') === '800' ? near : [...near, ...far] });
   };
   const load = createNearbyLoader({ apiKey: 'key' });
   const names = async (stops: number) => (await load(HERE, ['bus'], stops)).map((n) => n.stop?.name);
@@ -290,6 +290,13 @@ test('nearby: several stops of one mode skip corners with the same lines, and lo
   assert.deepEqual(await names(1), ['A & B']);
   assert.deepEqual(await names(2), ['A & B', 'A & E']);
   assert.equal(searches, 2); // remembered
+
+  // Asking for one names the others without loading them.
+  asked.length = 0;
+  const [only] = await createNearbyLoader({ apiKey: 'key' })(HERE, ['bus'], 1);
+  assert.equal(only.stop?.name, 'A & B');
+  assert.deepEqual(only.others!.map((s) => s.name), ['A & D']); // not A & C, which adds nothing
+  assert.deepEqual(asked, ['1']);
 });
 
 test('nearby: nearby stations are all shown, even on the same line', async () => {
