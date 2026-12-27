@@ -17,14 +17,15 @@ final class Test: XCTestCase {
     func refresh() {
         let button = sb.buttons["Refresh departures"].firstMatch
         XCTAssert(button.waitForExistence(timeout: 5), "no refresh button")
-        sleep(48) // past the server's 45 second cache
-        let before = requests()
-        button.tap(); for t in ["0", "2", "4", "7", "10"] {
-            snap("6-after-\(t)"); print("SNAP \(t) \(Date()) requests \(requests())")
-            usleep(2_500_000)
+        for n in 1...4 {
+            sleep(n == 1 ? 48 : 15)
+            let before = requests()
+            print("TAP \(n) \(Date()) frame \(button.frame) hittable \(button.isHittable) count \(sb.buttons.matching(identifier: "Refresh departures").count)")
+            if n % 2 == 1 { button.tap() } else { button.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).tap() }
+            usleep(700_000); snap("6-tap\(n)"); sleep(8); snap("7-tap\(n)")
+            print("REQUESTS \(n) before \(before) after \(requests())")
+            XCTAssertGreaterThan(requests(), before)
         }
-        print("REQUESTS before \(before) after \(requests())")
-        XCTAssertGreaterThan(requests(), before)
     }
     func testWidget() {
         let app = XCUIApplication(bundleIdentifier: "pjsheehan.Poppy")

@@ -36,7 +36,7 @@ jobs:
           cd uitest; xcodegen
           xcodebuild test -project UITest.xcodeproj -scheme UITest -destination id=$UDID 2>&1 | tail -60 || true
           cd ..; cat /tmp/wrangler.log | tail -40
-          xcrun simctl spawn $UDID log show --last 10m --style compact --predicate 'process == "PoppyWidget"' | grep -E "chrono:timeline|CoreLocation|fatal|Fatal" | tail -60 || true
+          xcrun simctl spawn $UDID log show --last 4m --info --style compact --predicate '(process == "PoppyWidget" AND (category == "timeline" OR subsystem CONTAINS "ppIntents")) OR (process IN {"chronod","linkd","SpringBoard"} AND eventMessage CONTAINS[c] "RefreshIntent")' | cut -c1-420 | tail -120 || true
       - name: Print shots
         if: always()
         run: |
