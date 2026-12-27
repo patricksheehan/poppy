@@ -99,8 +99,12 @@ struct Settings: Decodable {
     }
 }
 
-/// The last good answer, to fall back on when there is no signal, e.g. underground.
+/// A recent good answer, to fall back on when there is no signal, e.g. underground,
+/// and to know which stops to show while loading. The last one for each set of modes is kept.
 struct Saved: Codable {
+    /// How long to count down from one answer. After this it is too old to trust.
+    static let usableSeconds = 3600.0
+
     var nearby: Nearby
     var date: Date
     var place: Place?
@@ -108,18 +112,80 @@ struct Saved: Codable {
 
     private static let key = "nearby"
 
-    /// Nil when the last answer was for another place, or lacks one of `modes`.
+    /// The usable answers for this place, newest first.
+    private static func recent(place: Place?) -> [Saved] {
+        let all = UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([Saved].self, from: $0) } ?? []
+        return all
+            .filter { $0.place == place && $0.date.addingTimeInterval(usableSeconds) > .now }
+            .sorted { $0.date > $1.date }
+    }
+
+    /// The newest answer that has all of `modes`.
     static func load(place: Place?, modes: [Mode]) -> Saved? {
-        guard let data = UserDefaults.standard.data(forKey: key),
-              var saved = try? JSONDecoder().decode(Saved.self, from: data),
-              saved.place == place, Set(modes).isSubset(of: saved.modes)
-        else { return nil }
+        guard var saved = recent(place: place).first(where: { Set(modes).isSubset(of: $0.modes) }) else { return nil }
         saved.nearby.modes.removeAll { !modes.contains($0.mode) }
         return saved
     }
 
+    /// The stops that will probably be shown for `modes`. Only their names and number of rows matter.
+    static func expectedStops(place: Place?, modes: [Mode], stopsEach: Int) -> [NearbyMode] {
+        let recent = recent(place: place)
+        let stops = modes.flatMap { mode in
+            // An answer for this mode alone has more of its stops.
+            let alone = modes.count == 1 ? recent.first { $0.modes == modes } : nil
+            guard let saved = alone ?? recent.first(where: { $0.modes.contains(mode) }) else { return [unknownStop(mode)] }
+            return Array(saved.nearby.modes.filter { $0.mode == mode }.prefix(stopsEach))
+        }
+        return stops.isEmpty ? modes.map(unknownStop) : stops
+    }
+
+    private static func unknownStop(_ mode: Mode) -> NearbyMode {
+        let row = Row(route: "", destination: "", color: nil, departures: [])
+        return NearbyMode(mode: mode, stop: nil, rows: [row, row])
+    }
+
     func store() {
-        UserDefaults.standard.set(try? JSONEncoder().encode(self), forKey: Self.key)
+        let others = Self.recent(place: place).filter { $0.modes != modes }
+        UserDefaults.standard.set(try? JSONEncoder().encode([self] + others), forKey: Self.key)
+    }
+}
+
+/// After a mode button is pressed, each size of widget first gets a timeline without times, then a
+/// real one. iOS runs both only once the button's action has ended, so they cannot overlap with it.
+enum Loading {
+    private static let pressedKey = "pressed"
+    private static let stagesKey = "loadingStages"
+    private static let lock = NSLock()
+
+    static func pressed() {
+        lock.withLock {
+            UserDefaults.standard.set(Date.now, forKey: pressedKey)
+            UserDefaults.standard.removeObject(forKey: stagesKey)
+        }
+    }
+
+    /// True once for each size after a press. Any later timeline should have the times.
+    static func isFirstTimeline(for size: String) -> Bool {
+        lock.withLock {
+            guard let pressed = UserDefaults.standard.object(forKey: pressedKey) as? Date,
+                  (0..<5).contains(-pressed.timeIntervalSinceNow) else { return false }
+            let isFirst = stages[size] == nil
+            setStage(isFirst ? "waiting" : "started", for: size)
+            return isFirst
+        }
+    }
+
+    /// Whether iOS has yet to ask for the timeline with the times.
+    static func isWaiting(for size: String) -> Bool {
+        lock.withLock { stages[size] == "waiting" }
+    }
+
+    private static var stages: [String: String] {
+        UserDefaults.standard.dictionary(forKey: stagesKey) as? [String: String] ?? [:]
+    }
+
+    private static func setStage(_ stage: String, for size: String) {
+        UserDefaults.standard.set(stages.merging([size: stage]) { $1 }, forKey: stagesKey)
     }
 }
 

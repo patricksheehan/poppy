@@ -1,0 +1,47 @@
+# Opens an issue, which GitHub emails to the repository's owner, when the server
+# has made all the requests to Transitland that it may this month. Closes it once
+# requests are available again. The limit is in worker/wrangler.jsonc.
+name: Quota
+on:
+  schedule:
+    - cron: '17 23 * * *' # UTC, late in the day so that the last day of a month counts
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  actions: write
+
+concurrency: { group: quota }
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+    steps:
+      - run: |
+          curl -fsS --retry 3 --retry-all-errors --retry-delay 20 --max-time 30 \
+            https://poppy-api.poppy-transit.workers.dev/status -o status.json
+          cat status.json
+          reached=$(jq -r '.limitReached | booleans' status.json)
+          [ -n "$reached" ]
+          export TITLE="$(jq -r '"Transitland limit of \(.limit) requests reached for \(.month)"' status.json)"
+          issues() { gh api "repos/$GH_REPO/issues?state=$1&creator=github-actions%5Bbot%5D&per_page=100" --jq "$2"; }
+          if [ "$reached" = true ]; then
+            # Closed ones count too, so that closing it by hand does not bring another.
+            known=$(issues all 'map(select(.title == env.TITLE)) | .[0].number // empty')
+            if [ -z "$known" ]; then
+              gh issue create --title "$TITLE" --assignee "$OWNER" \
+                --body "@$OWNER, the server asks Transitland for nothing more until next month (UTC), so the app has no new departures. To allow more, raise \`MONTHLY_REQUESTS\` in \`worker/wrangler.jsonc\`. This closes by itself once requests are available again."
+            fi
+          else
+            for number in $(issues open '.[] | select(.title | startswith("Transitland limit of ")) | .number'); do
+              gh issue close "$number" --comment "Requests are available again."
+            done
+          fi
+      # GitHub turns off schedules after 60 days without activity. See live.yml.
+      - if: always() && github.event_name == 'schedule'
+        run: gh api -X PUT "repos/$GH_REPO/actions/workflows/quota.yml/enable"

@@ -34,7 +34,7 @@ With your own key, a refresh uses about 7 requests, or 12 when you have moved. I
 
 Shows the same departures on the Home Screen, in three sizes. It needs iOS 17 and a server (see Deployment), and you have to open the app once first. When you add it, allow it to use your location, or enter an address in the app.
 
-Its buttons choose what it shows, as in the app, and the two share one choice. The small size has no room for them and just follows. The buttons do nothing while the phone is locked.
+Its buttons choose what it shows, as in the app, and the two share one choice. The small size has no room for them and just follows. The buttons do nothing while the phone is locked. After a press, the stops change at once and their lines and times follow.
 
 To see it without unlocking, add it to the Today View, then swipe right on the Lock Screen.
 
@@ -91,7 +91,7 @@ Every push runs the checks. When they pass on `main`, `.github/workflows/ci.yml`
 
 #### Limits
 
-The server is not a way into Transitland: it only answers `/nearby`, with the next departures around one place. Other websites cannot use it, though scripts can ignore that. It also limits requests to Transitland, in `worker/wrangler.jsonc`: 320 a day in all, 160 a day and 80 an hour for each visitor. Shared answers are free. Past a limit it gives answers up to 30 minutes old, and then says it is busy. If you upgrade your Transitland plan, raise these.
+The server is not a way into Transitland: it only answers `/nearby`, with the next departures around one place, and `/status`, which says whether the monthly limit is reached. Other websites cannot use it, though scripts can ignore that. It also limits requests to Transitland, in `worker/wrangler.jsonc`: 10,000 a calendar month (UTC) as a hard cap, 1,000 a day in all, and 640 a day for each visitor, who may use them within an hour. Shared answers are free. Past a limit it gives answers up to 30 minutes old, and then says it is busy. To spread the month's requests evenly, lower the daily limit to about 320.
 
 **Website**, to GitHub Pages. To set up, go to the repository's Settings > Pages and set Source to "GitHub Actions". You can add a custom domain on the same page, then run the workflow again so that links use it.
 
@@ -110,13 +110,15 @@ Until `EXPO_TOKEN` exists, the iOS step is skipped.
 
 `.github/workflows/live.yml` checks four times a day that the server gives upcoming departures and that the website loads. On the 1st of each month it also sends a fresh build to TestFlight, where builds expire after 90 days. In a fork, change the addresses in it.
 
-When that check or CI on `main` fails, `alert.yml` opens an issue assigned to the repository's owner, which GitHub emails to them. It closes the issue once the workflow passes again. To test this, run "Live check" from the Actions tab with "Fail on purpose" ticked.
+`.github/workflows/quota.yml` asks the server once a day whether it has reached the monthly limit. If so, it opens an issue assigned to the repository's owner, once a month, and closes it when requests are available again. In a fork, change the address in it. The live check may fail then too, because the server has no new departures to give.
+
+When the live check, the quota check or CI on `main` fails, `alert.yml` opens an issue assigned to the repository's owner, which GitHub emails to them. It closes the issue once the workflow passes again. To test this, run "Live check" from the Actions tab with "Fail on purpose" ticked.
 
 ## Code
 
 - `core/`: fetches and organizes departures. No dependencies.
 - `src/`: the phone app.
-- `public/`: website pages. `index.html` is the page the app loads into. `privacy.html` is the privacy policy, which the app links to. Update it when the app's use of data changes. `terms.html` has the terms of use and data credits. `support.html` says how to get help; the app links to it, and it is the Support URL for the App Store.
+- `public/`: website pages. `index.html` is the page the app loads into. `privacy.html` is the privacy policy, which the app links to. Update it when the app's use of data changes. `terms.html` has the terms of use and data credits. `icon.png` is a small copy of `assets/icon.png` for these pages. `support.html` says how to get help; the app links to it, and it is the Support URL for the App Store.
 - `targets/widget/`: the iOS widget. `npx expo prebuild` adds it to the Xcode project.
 - `sign/`: the LED sign.
 - `worker/`: the server that holds the Transitland key.

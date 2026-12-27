@@ -15,6 +15,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { describeTime } from '../core/age.ts';
 import { availableModes, toggleHidden, toggleSelected, type Choice } from '../core/choice.ts';
 import { minutesUntil, toRows, type Row } from '../core/departures.ts';
 import type { Place } from '../core/geocode.ts';
@@ -39,7 +40,7 @@ const MODE_LABELS: Record<Mode, string> = {
 };
 
 // For the selected mode. Each stop costs about 2 requests, so they load a few at a time.
-const STOPS_AT_A_TIME = 3;
+const STOPS_AT_A_TIME = 4;
 const MAX_STOPS = 6; // the most that the server gives
 const OLD_MS = 5 * 60_000;
 
@@ -139,7 +140,7 @@ function Departures(props: DeparturesProps) {
       >
         {error && <Text style={[text, styles.error]}>{error}</Text>}
         {!demo && nearby && updatedAt !== undefined && now - updatedAt >= OLD_MS && (
-          <Text style={[text, styles.error]}>These times are from {ago(now - updatedAt)}</Text>
+          <Text style={[text, styles.error]}>These times are from {describeTime(updatedAt, now)}</Text>
         )}
         {showForm && <AddressForm onChoose={changePlace} />}
         {!nearby && !error && !showForm && <ActivityIndicator color={colors.orange} style={styles.spinner} />}
@@ -155,7 +156,7 @@ function Departures(props: DeparturesProps) {
         {mayHaveMore && (
           <Pressable
             accessibilityRole="button"
-            onPress={() => setMore({ mode: selected, stops: stops + STOPS_AT_A_TIME })}
+            onPress={() => setMore({ mode: selected, stops: Math.min(stops + STOPS_AT_A_TIME, MAX_STOPS) })}
             style={styles.moreStops}
           >
             <Text style={[text, styles.moreStopsText]}>More stops</Text>
@@ -182,7 +183,6 @@ function Departures(props: DeparturesProps) {
             )}
             {updatedAt !== undefined && (
               <Text style={[text, styles.footerText]}>
-                {!demo && `Updated ${ago(now - updatedAt)}\n`}
                 <Text style={styles.scheduled}>Red underlined times</Text> are from the timetable, not live
               </Text>
             )}
@@ -198,6 +198,9 @@ function Departures(props: DeparturesProps) {
           </>
         )}
         {demo && <Text style={[text, styles.footerText]}>Made-up times, not real departures</Text>}
+        {!demo && updatedAt !== undefined && (
+          <Text style={[text, styles.footerText]}>Last updated {describeTime(updatedAt, now)}</Text>
+        )}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Information and settings"
@@ -339,11 +342,6 @@ function DepartureRow({ row, now }: { row: Row; now: number }) {
 
 function miles(meters: number): string {
   return (meters / 1609.34).toFixed(1);
-}
-
-function ago(ms: number): string {
-  const minutes = Math.floor(ms / 60_000);
-  return minutes < 1 ? 'just now' : `${minutes} min ago`;
 }
 
 // On the web the knob is teal without this. Phones ignore it.

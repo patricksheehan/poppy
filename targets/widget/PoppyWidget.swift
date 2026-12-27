@@ -39,7 +39,10 @@ struct ToggleModeIntent: AppIntent {
             var choice = Choice.load()
             choice.toggle(mode)
             choice.save()
-            WidgetCenter.shared.reloadAllTimelines() // the others share the choice
+            Loading.pressed()
+            // The others share the choice. For this widget it adds to the reload that iOS does
+            // after any press, which makes the two timelines that Loading needs.
+            WidgetCenter.shared.reloadAllTimelines()
         }
         return .result()
     }
