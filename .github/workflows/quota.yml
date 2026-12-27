@@ -4,7 +4,7 @@
 name: Quota
 on:
   schedule:
-    - cron: '17 * * * *'
+    - cron: '17 23 * * *' # UTC, late in the day so that the last day of a month counts
   workflow_dispatch:
 
 permissions:
