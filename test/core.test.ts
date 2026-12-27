@@ -350,6 +350,36 @@ test('nearby: platforms that Transitland leaves out of a big station are asked f
   assert.deepEqual(asked, ['90', '3']);
 });
 
+test('nearby: platforms known to be left out are asked for at once, without the station', async () => {
+  const asked: string[] = [];
+  let whole = false;
+  globalThis.fetch = async (input) => {
+    const id = decodeURIComponent(/stops\/([^/]+)\//.exec(String(input))![1]).replace(`${RG}:`, '');
+    asked.push(id);
+    const child = (stop_id: string, type: number) => ({ id: stop_id, stop_id, departures: [rawDeparture(stop_id, type)] });
+    const muni = [child('15417', 0), child('16995', 0)];
+    const bart = [child('901301', 1), child('901302', 1)];
+    return Response.json({ stops: id === 'mtc:powell'
+      ? [{ children: whole ? [...muni, ...bart] : muni }]
+      : [bart.find((c) => c.stop_id === id) ?? { departures: [] }] }); // or a stop next to it
+  };
+  const leftOut = new Map<string, string[]>();
+  const ask = async (...modes: Mode[]) => {
+    asked.length = 0;
+    const found = await createNearbyLoader({ apiKey: 'key' }, undefined, leftOut)({ lat: 37.78459, lon: -122.40737 }, modes);
+    assert.ok(found.every((n) => n.stop?.name === 'Powell' && n.departures.length === 2));
+    return asked.filter((id) => id === 'mtc:powell' || id.startsWith('9013')).sort();
+  };
+  assert.deepEqual(await ask('subway'), ['901301', '901302', 'mtc:powell']);
+  assert.deepEqual(await ask('subway'), ['901301', '901302']);
+  assert.deepEqual(await ask('lightRail'), ['mtc:powell']);
+  assert.deepEqual(await ask('subway'), ['901301', '901302']); // Muni's answer did not undo it
+  whole = true;
+  await ask('lightRail');
+  assert.equal(leftOut.size, 0); // the station's answer has everything again
+  assert.deepEqual(await ask('subway'), ['mtc:powell']);
+});
+
 test('nearby: that goes for listed stations too', async () => {
   const asked: string[] = [];
   globalThis.fetch = async (input) => {

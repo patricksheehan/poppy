@@ -4,6 +4,7 @@ import {
   fetchDeparturesIfKnown,
   findKnownStops,
   findStops,
+  type LeftOut,
   type StopGroup,
   withNewLines,
 } from './transitland.ts';
@@ -27,9 +28,14 @@ class GoneError extends Error {}
 /**
  * Returns a function that loads the nearest stops and their departures. It
  * remembers the stops while you stay put, to save API requests. `onGone` hears of
- * stations in the app's list that Transitland no longer has.
+ * stations in the app's list that Transitland no longer has. `leftOut` can be kept for
+ * the next loader, to save it time.
  */
-export function createNearbyLoader(access: Access, onGone?: (stationId: string) => void) {
+export function createNearbyLoader(
+  access: Access,
+  onGone?: (stationId: string) => void,
+  leftOut: LeftOut = new Map(),
+) {
   const known = new Map<Mode, { at: LatLon; wanted: number; stops: StopGroup[] }>();
 
   /** Up to `wanted` stops that have departures, nearest first. If none do, just the nearest. */
@@ -84,7 +90,7 @@ export function createNearbyLoader(access: Access, onGone?: (stationId: string) 
   async function loadStop(stop: StopGroup): Promise<Departure[]> {
     const lists = await Promise.all(
       stop.stopIds.map(async (id) => {
-        const departures = await fetchDeparturesIfKnown(id, access, stop.platformIds?.[id]);
+        const departures = await fetchDeparturesIfKnown(id, access, stop.platformIds?.[id], leftOut);
         if (!departures && !/^\d+$/.test(id)) {
           onGone?.(id);
           throw new GoneError(`${stop.name} is gone`);

@@ -7,7 +7,7 @@ import { toRows } from '../core/departures.ts';
 import { createNearbyLoader } from '../core/nearby.ts';
 import { STATIONS } from '../core/stationList.ts';
 import { isEncodedStationId } from '../core/stations.ts';
-import type { StopGroup } from '../core/transitland.ts';
+import type { LeftOut, StopGroup } from '../core/transitland.ts';
 import { MODES, type LatLon, type Mode } from '../core/types.ts';
 
 export interface Env {
@@ -194,6 +194,12 @@ interface Month {
   total: number;
 }
 
+/** Big stations, and the platforms that have to be asked for apart. */
+interface SavedLeftOut {
+  since: number;
+  stations: LeftOut;
+}
+
 /**
  * The shared cache. Cloudflare's ordinary cache does nothing on workers.dev
  * addresses, so this is a Durable Object: a single instance that all requests reach.
@@ -206,6 +212,7 @@ export class TransitCache {
   private month?: Promise<Month>;
   /** Listed stations that Transitland did not have, since this instance started. */
   private gone = new Set<string>();
+  private leftOut?: Promise<SavedLeftOut>;
 
   constructor(state: DurableObjectState, env: Env) {
     this.storage = state.storage;
@@ -231,6 +238,8 @@ export class TransitCache {
   private async nearby({ here, modes: wanted, stopsEach }: Nearby, visitor: string): Promise<Answer> {
     let updatedAt = Date.now();
     let busy = false;
+    const { stations: leftOut } = await this.loadLeftOut();
+    const leftOutBefore = JSON.stringify([...leftOut]);
     const load = createNearbyLoader({
       request: async (path, params) => {
         const lookup = parseLookup(new URL(`https://cache${path}?${new URLSearchParams(params)}`));
@@ -242,7 +251,7 @@ export class TransitCache {
         if (path !== '/stops') updatedAt = Math.min(updatedAt, fetchedAt ?? updatedAt);
         return json;
       },
-    }, (id) => this.gone.add(id));
+    }, (id) => this.gone.add(id), leftOut);
     try {
       const now = Date.now();
       const modes = (await load(here, wanted, stopsEach)).map(({ mode, stop, departures, others, error }) => ({
@@ -260,6 +269,11 @@ export class TransitCache {
       return { status: 200, body: JSON.stringify({ modes, updatedAt }) };
     } catch (e) {
       return failure(busy ? 429 : 502, (e as Error).message); // every mode failed
+    } finally {
+      if (JSON.stringify([...leftOut]) !== leftOutBefore) {
+        this.storage.put(LEFT_OUT, await this.loadLeftOut())
+          .catch((e) => console.error('Could not save the platforms left out', e));
+      }
     }
   }
 
@@ -282,6 +296,18 @@ export class TransitCache {
     }
     const result = await answer;
     return result.status !== 200 && saved && age < STALE_MS ? { status: 200, ...saved } : result;
+  }
+
+  /** Starts afresh each week, in case Transitland's answers have become complete. */
+  private async loadLeftOut(): Promise<SavedLeftOut> {
+    this.leftOut ??= this.storage.get<SavedLeftOut>(LEFT_OUT)
+      .then((saved) => saved ?? { since: Date.now(), stations: new Map() });
+    const leftOut = await this.leftOut;
+    if (Date.now() - leftOut.since > 7 * 24 * HOUR_MS) {
+      leftOut.since = Date.now();
+      leftOut.stations.clear();
+    }
+    return leftOut;
   }
 
   private async loadSpending(): Promise<Spending> {
@@ -368,7 +394,7 @@ export class TransitCache {
       if (batch.size === 0) break;
       for (const [key, value] of batch) {
         after = key;
-        if (key === MONTH) continue; // one small entry, which later months reuse
+        if (key === MONTH || key === LEFT_OUT) continue; // small, and used again
         const keep = 'day' in value
           ? value.day === dayOf(Date.now())
           : Date.now() - value.fetchedAt < HOUR_MS;
@@ -381,6 +407,7 @@ export class TransitCache {
 }
 
 const MONTH = 'month';
+const LEFT_OUT = 'leftOut';
 const SPENDING = 'spending'; // cached answers have keys that start with a slash
 
 function nameAndDistance({ name, distanceMeters }: StopGroup) {

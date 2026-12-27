@@ -251,6 +251,34 @@ test('the status names listed stations that are gone', async () => {
   assert.deepEqual(gone, ['f-sf~bay~area~rg:mtc:caltrain-4th-&-king']);
 });
 
+test('platforms that a big station lacks are remembered after a restart, for a week', async () => {
+  const start = realNow();
+  Date.now = () => start;
+  let asked: string[] = [];
+  globalThis.fetch = (async (input: any) => {
+    const id = String(input).match(/rg:([^/]+)\//)![1];
+    asked.push(id);
+    const departures = [{ departure: { estimated_utc: new Date(Date.now() + HOUR / 2).toISOString() }, trip: { trip_id: id, route: { route_type: 1 } } }];
+    return Response.json({ stops: [id === 'mtc:powell' ? { children: [{ id: 1, stop_id: '15417', departures: [] }] } : { departures }] });
+  }) as any;
+  const POWELL = '/nearby?lat=37.7846&lon=-122.4074&modes=subway';
+  const first = setUp();
+  await first.get(POWELL);
+  assert.deepEqual(asked, ['mtc:powell', '901301', '901302']);
+  await first.cache.alarm();
+
+  const later = async (time: number) => {
+    Date.now = () => time;
+    asked = [];
+    const again = setUp();
+    again.stored.set('leftOut', structuredClone(first.stored.get('leftOut')));
+    assert.equal((await again.get(POWELL)).status, 200);
+    return asked;
+  };
+  assert.deepEqual(await later(start + 24 * HOUR), ['901301', '901302']);
+  assert.deepEqual(await later(start + 8 * 24 * HOUR), ['mtc:powell', '901301', '901302']);
+});
+
 test('expired answers are fetched again', async () => {
   const calls = fakeTransitland();
   const start = realNow();

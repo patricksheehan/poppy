@@ -216,21 +216,39 @@ export async function fetchTransitlandDepartures(
   return (await fetchDeparturesIfKnown(stopId, access, platformIds)) ?? [];
 }
 
-/** Undefined when Transitland lacks the stop or a platform, e.g. because the agency removed it. */
+/** For each station, the platforms that its own answer lacked. See fetchTransitlandDepartures. */
+export type LeftOut = Map<string, string[]>;
+
+/**
+ * Undefined when Transitland lacks the stop or a platform, e.g. because the agency removed it.
+ * Reads and updates `leftOut`, to ask for such platforms at once, not only after the station.
+ */
 export async function fetchDeparturesIfKnown(
   stopId: string,
   access: Access,
   platformIds: string[] = [],
+  leftOut: LeftOut = new Map(),
 ): Promise<Departure[] | undefined> {
   const ask = async (id: string): Promise<any[]> =>
     (await get(`/stops/${encodeURIComponent(id)}/departures`, { next: '7200', limit: '200' }, access)) // two hours
       .stops ?? [];
-  const stops = await ask(stopId);
+  const apart = platformIds.filter((id) => leftOut.get(stopId)?.includes(id));
+  const early = Promise.all(apart.map(ask));
+  if (apart.length > 0 && apart.length === platformIds.length) {
+    const answers = await early; // the station's answer would have nothing to add
+    if (answers.some((s) => s.length === 0)) return undefined;
+    return parseTransitlandDepartures({ stops: answers.flat() }, stopId);
+  }
+  const [stops, some] = await Promise.all([ask(stopId), early]);
   const given = new Set(
     stops.flatMap((s) => (s.children ?? []).flatMap((c: any) => [String(c.id), stationId(c.stop_id)])),
   );
   const missing = given.size > 0 ? platformIds.filter((id) => !given.has(id)) : [];
-  const more = await Promise.all(missing.map(ask));
+  const more = [...some, ...(await Promise.all(missing.filter((id) => !apart.includes(id)).map(ask)))];
+  const before = leftOut.get(stopId) ?? [];
+  const now = [...new Set([...before.filter((id) => !given.has(id)), ...missing])];
+  if (now.length > 0) leftOut.set(stopId, now);
+  else leftOut.delete(stopId);
   if ([stops, ...more].some((s) => s.length === 0)) return undefined;
   return parseTransitlandDepartures({ stops: [...stops, ...more.flat()] }, stopId);
 }
