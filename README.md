@@ -116,7 +116,7 @@ When that check or CI on `main` fails, `alert.yml` opens an issue assigned to th
 
 - `core/`: fetches and organizes departures. No dependencies.
 - `src/`: the phone app.
-- `public/`: website pages. `index.html` is the page the app loads into. `privacy.html` is the privacy policy, which the app links to. Update it when the app's use of data changes. `terms.html` has the terms of use and data credits. `support.html` says how to get help; the app links to it, and it is the Support URL for the App Store.
+- `public/`: website pages. `index.html` is the page the app loads into. `privacy.html` is the privacy policy, which the app links to. Update it when the app's use of data changes. `terms.html` has the terms of use and data credits. `icon.png` is a small copy of `assets/icon.png` for these pages. `support.html` says how to get help; the app links to it, and it is the Support URL for the App Store.
 - `targets/widget/`: the iOS widget. `npx expo prebuild` adds it to the Xcode project.
 - `sign/`: the LED sign.
 - `worker/`: the server that holds the Transitland key.
