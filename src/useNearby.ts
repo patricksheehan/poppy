@@ -2,6 +2,7 @@ import * as Location from 'expo-location';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import type { Place } from '../core/geocode.ts';
+import type { Mode } from '../core/types.ts';
 import { createNearbyLoader, type NearbyMode } from '../core/nearby.ts';
 import { SERVER_URL } from './config';
 import { demoNearby } from './demo';
@@ -47,18 +48,56 @@ function explainLocation(e: unknown): never {
   throw new LocationError('Could not find your location. Try again, or enter an address.');
 }
 
-/** Uses `place` when there is one, and otherwise the device's location. */
-export function useNearby(apiKey: string, demo: boolean, place: Place | null) {
-  const load = useMemo((): ((isCurrent: () => boolean) => Promise<NearbyMode[] | undefined>) => {
-    if (demo) return async () => demoNearby();
+type Source = (
+  modes: Mode[],
+  stopsEach: number,
+  isCurrent: () => boolean,
+) => Promise<NearbyMode[] | undefined>;
+
+interface Loaded {
+  source: Source;
+  modes: Mode[];
+  stopsEach: number;
+  nearby: NearbyMode[];
+  updatedAt: number;
+}
+
+/** What can be shown of `loaded` when only `modes` are wanted. Undefined if it lacks one. */
+function narrow(loaded: Loaded, modes: Mode[], stopsEach: number): Loaded | undefined {
+  if (!modes.every((m) => loaded.modes.includes(m))) return undefined;
+  const nearby = modes.flatMap((m) => loaded.nearby.filter((n) => n.mode === m).slice(0, stopsEach));
+  return { ...loaded, nearby };
+}
+
+/**
+ * The nearest `stopsEach` stops for each of `modes`. Uses `place` when there is
+ * one, and otherwise the device's location.
+ */
+export function useNearby(
+  apiKey: string,
+  demo: boolean,
+  place: Place | null,
+  modes: Mode[],
+  stopsEach: number,
+) {
+  const source = useMemo((): Source => {
+    if (demo) return async (wanted, count) => demoNearby(wanted, count);
     const loadNearby = createNearbyLoader(SERVER_URL ? { url: SERVER_URL } : { apiKey });
-    return async (isCurrent) => {
+    return async (wanted, count, isCurrent) => {
       const here = place ?? (await locate().catch(explainLocation));
-      return isCurrent() ? loadNearby(here) : undefined; // spare the requests if replaced
+      return isCurrent() ? loadNearby(here, wanted, count) : undefined; // spare the requests if replaced
     };
   }, [apiKey, demo, place]);
-  const [modes, setModes] = useState<NearbyMode[]>();
-  const [updatedAt, setUpdatedAt] = useState<number>();
+  const wantedKey = `${modes.join()} ${stopsEach}`;
+  const load = useCallback(
+    async (isCurrent: () => boolean): Promise<Loaded | undefined> => {
+      const nearby = await source(modes, stopsEach, isCurrent);
+      return nearby && { source, modes, stopsEach, nearby, updatedAt: Date.now() };
+    },
+    [source, wantedKey], // `modes` may be a new array with the same modes
+  );
+  /** Newest first, so that going back to other modes shows something at once. */
+  const [results, setResults] = useState<Loaded[]>([]);
   const [error, setError] = useState<string>();
   const [locationFailed, setLocationFailed] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -75,8 +114,11 @@ export function useNearby(apiKey: string, demo: boolean, place: Place | null) {
     try {
       const loaded = await load(isCurrent);
       if (!isCurrent()) return;
-      setModes(loaded);
-      setUpdatedAt(Date.now());
+      if (loaded) {
+        const isSame = (l: Loaded) => `${l.modes.join()} ${l.stopsEach}` === wantedKey;
+        // Results for another place would be misleading.
+        setResults((old) => [loaded, ...old.filter((l) => l.source === source && !isSame(l))]);
+      }
       setError(undefined);
       setLocationFailed(false);
     } catch (e) {
@@ -90,7 +132,7 @@ export function useNearby(apiKey: string, demo: boolean, place: Place | null) {
         running.current = undefined;
       }
     }
-  }, [load]);
+  }, [load, source, wantedKey]);
   const refresh = useCallback(() => start(false), [start]);
 
   useEffect(() => {
@@ -110,11 +152,11 @@ export function useNearby(apiKey: string, demo: boolean, place: Place | null) {
   }, [locationFailed, refresh]);
 
   useEffect(() => {
-    // Results for another place would be misleading.
-    setModes(undefined);
-    setUpdatedAt(undefined);
     setError(undefined);
     setLocationFailed(false);
+  }, [source]);
+
+  useEffect(() => {
     refresh();
     const whenActive = (fn: () => void) => () => {
       if (AppState.currentState === 'active') fn();
@@ -131,5 +173,21 @@ export function useNearby(apiKey: string, demo: boolean, place: Place | null) {
     };
   }, [refresh]);
 
-  return { modes, updatedAt, error, locationFailed, loading, now, refresh };
+  const usable = results.filter((l) => l.source === source);
+  const exact = usable.find((l) => `${l.modes.join()} ${l.stopsEach}` === wantedKey);
+  // Until these have loaded, show what earlier results have of them.
+  const shown =
+    exact ?? usable.map((l) => narrow(l, modes, stopsEach)).find((l) => l !== undefined);
+
+  return {
+    nearby: shown?.nearby,
+    updatedAt: shown?.updatedAt,
+    /** Whether `nearby` is everything asked for, not just part of it. */
+    complete: exact !== undefined,
+    error,
+    locationFailed,
+    loading,
+    now,
+    refresh,
+  };
 }

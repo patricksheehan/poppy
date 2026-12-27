@@ -22,6 +22,8 @@ Unless it has a server to use (see Deployment), the app asks for a free [Transit
 
 Transitland covers agencies worldwide, so this is not limited to the Bay Area.
 
+Tap a kind of transit at the top to see only its nearest stops, and tap it again to see every kind. To hide a kind you never use, tap the info icon at the bottom.
+
 If you do not share your location, you can enter an address instead. To change it later, tap the info icon at the bottom. [Photon](https://photon.komoot.io), a free public service, looks it up.
 
 A refresh uses about 7 requests, or 12 when you have moved. It refreshes when opened and every 2 minutes while on screen. The free plan allows 10,000 a month.
@@ -32,11 +34,11 @@ A refresh uses about 7 requests, or 12 when you have moved. It refreshes when op
 
 Shows the same departures on the Home Screen, in three sizes. It needs iOS 17 and a server (see Deployment), and you have to open the app once first. When you add it, allow it to use your location, or enter an address in the app.
 
-To choose which kinds it shows, touch and hold it, then tap Edit Widget. Fewer kinds load faster and use fewer requests.
+Its buttons choose what it shows, as in the app, and the two share one choice. The small size has no room for them and just follows. The buttons do nothing while the phone is locked.
 
 To see it without unlocking, add it to the Today View, then swipe right on the Lock Screen.
 
-It counts down by itself, and asks for new times about every 15 minutes, though iOS decides exactly when and allows about 40 to 70 a day. Tap the button at the bottom to get new times at once; iOS ignores it while the phone is locked. With all four kinds, each refresh uses about 7 requests of the server's monthly quota, so one busy widget can use 8,000 to 15,000 a month.
+It counts down by itself, and asks for new times about every 15 minutes, though iOS decides exactly when and allows about 40 to 70 a day. Tap the button at the bottom to get new times at once; iOS ignores it while the phone is locked. Each refresh uses about 7 to 10 requests of the server's monthly quota, so one busy widget can use 8,000 to 20,000 a month.
 
 The widget is written in Swift and does not run in Expo Go. On a Mac with Xcode, run `npx expo run:ios`.
 

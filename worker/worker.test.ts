@@ -43,6 +43,8 @@ test('locations are rounded and unknown parameters are dropped', () => {
   const { path } = parse(`${STOPS}&license=x`)!;
   assert.match(path, /lat=37\.769&lon=-122\.434&/);
   assert.doesNotMatch(path, /license/);
+  assert.doesNotMatch(path, /include_routes/);
+  assert.match(parse(`${STOPS}&include_routes=true`)!.path, /&include_routes=true$/);
 });
 
 test('the key goes to Transitland and never to the visitor; answers are shared', async () => {
@@ -94,6 +96,11 @@ test('nearby answers with every mode in order, ready to show', async () => {
   const some = await (await get('/nearby?lat=37.7648&lon=-122.4214&modes=bus,subway')).json() as any;
   assert.deepEqual(some.modes.map((m: any) => m.mode), ['subway', 'bus']); // in the usual order
   assert.equal((await get('/nearby?lat=37.7648&lon=-122.4214&modes=boat')).status, 404);
+
+  assert.equal((await get('/nearby?lat=37.7648&lon=-122.4214&modes=bus&stops=4')).status, 200);
+  for (const bad of ['stops=2', 'modes=bus,subway&stops=2', 'modes=bus&stops=5', 'modes=bus&stops=0', 'modes=bus&stops=1.5']) {
+    assert.equal((await get(`/nearby?lat=37.7648&lon=-122.4214&${bad}`)).status, 404, bad);
+  }
 
   assert.equal((await get('/nearby?lat=91&lon=0')).status, 404);
   assert.equal((await get('/nearby')).status, 404);
