@@ -57,7 +57,8 @@ export async function findStops(
   return [];
 }
 
-const SAME_PLACE_METERS = 150;
+const SAME_PLACE_METERS = 150; // when the names match
+const ADJACENT_METERS = 40; // whatever the names
 const MAX_STOPS_PER_GROUP = 4; // each stop costs one API request
 
 export function groupStops(rawStops: any[], here: LatLon, mode: Mode): StopGroup[] {
@@ -83,15 +84,18 @@ export function groupStops(rawStops: any[], here: LatLon, mode: Mode): StopGroup
 
   const groups: StopGroup[] = [];
   while (left.length > 0) {
-    // Opposite sides of a street are separate stops with the same (or swapped) name.
+    // Opposite sides of a street are separate stops, usually with the same (or
+    // swapped) name. Some are named differently but stand right next to each other.
     const nearest = left[0];
     const place = placeKey(nearest.name);
-    const members = left.filter(
-      (s) =>
-        s.feed === nearest.feed &&
-        placeKey(s.name) === place &&
-        distanceMeters(s.at, nearest.at) <= SAME_PLACE_METERS,
-    );
+    const sameName = (s: Candidate) => placeKey(s.name) === place;
+    const members = left
+      .filter(
+        (s) =>
+          s.feed === nearest.feed &&
+          distanceMeters(s.at, nearest.at) <= (sameName(s) ? SAME_PLACE_METERS : ADJACENT_METERS),
+      )
+      .sort((a, b) => Number(sameName(b)) - Number(sameName(a)));
     groups.push({
       mode,
       name: nearest.name,

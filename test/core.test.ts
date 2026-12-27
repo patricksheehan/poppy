@@ -171,3 +171,12 @@ test("BART's colour codes are not shown as line names", () => {
   const [d] = parseTransitlandDepartures({ stops: [{ departures: [rawDeparture('a', 1, { trip: { route } })] }] }, '1');
   assert.equal(d.route, '');
 });
+
+test('adjacent platforms are paired even when their names differ', () => {
+  const [group] = groupStops([
+    rawStop(1, 'East Portal', 37.76480, -122.4214),
+    rawStop(2, 'Park Station', 37.76487, -122.4214),
+    rawStop(3, 'Next Stop', 37.76600, -122.4214),
+  ], HERE, 'lightRail');
+  assert.deepEqual(group.stopIds, ['1', '2']);
+});
