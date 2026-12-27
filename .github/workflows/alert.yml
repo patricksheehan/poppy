@@ -26,7 +26,8 @@ jobs:
       RUN_URL: ${{ github.event.workflow_run.html_url }}
     steps:
       - run: |
-          open=$(gh issue list --state open --author 'app/github-actions' --limit 100 --json number,title \
+          # Not `gh issue list --author`, which searches and can miss a recent issue.
+          open=$(gh api "repos/$GH_REPO/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
             --jq 'map(select(.title == env.TITLE)) | .[0].number // empty')
           case "$RESULT" in
             failure | timed_out | startup_failure)
