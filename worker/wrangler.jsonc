@@ -11,9 +11,9 @@
     // for each calendar month in UTC. .github/workflows/quota.yml reports when it is reached.
     "MONTHLY_REQUESTS": 10000,
     // An hour is 20 checks of 4 modes with 4 stops each, at about 2 requests a stop.
-    // A visitor can do that 5 times a day, and everyone together twice as much.
-    "DAILY_REQUESTS": 6400,
-    "VISITOR_DAILY_REQUESTS": 3200,
+    // A visitor can do that once a day. The daily limit keeps one busy day from using up the month.
+    "DAILY_REQUESTS": 1000,
+    "VISITOR_DAILY_REQUESTS": 640,
     "VISITOR_HOURLY_REQUESTS": 640
   },
   "durable_objects": {

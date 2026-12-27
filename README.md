@@ -91,7 +91,7 @@ Every push runs the checks. When they pass on `main`, `.github/workflows/ci.yml`
 
 #### Limits
 
-The server is not a way into Transitland: it only answers `/nearby`, with the next departures around one place, and `/status`, which says whether the monthly limit is reached. Other websites cannot use it, though scripts can ignore that. It also limits requests to Transitland, in `worker/wrangler.jsonc`: 10,000 a calendar month (UTC) as a hard cap, 6,400 a day in all, 3,200 a day and 640 an hour for each visitor. Shared answers are free. Past a limit it gives answers up to 30 minutes old, and then says it is busy. To spread the month's requests evenly, lower the daily limit to about 320.
+The server is not a way into Transitland: it only answers `/nearby`, with the next departures around one place, and `/status`, which says whether the monthly limit is reached. Other websites cannot use it, though scripts can ignore that. It also limits requests to Transitland, in `worker/wrangler.jsonc`: 10,000 a calendar month (UTC) as a hard cap, 1,000 a day in all, and 640 a day for each visitor, who may use them within an hour. Shared answers are free. Past a limit it gives answers up to 30 minutes old, and then says it is busy. To spread the month's requests evenly, lower the daily limit to about 320.
 
 **Website**, to GitHub Pages. To set up, go to the repository's Settings > Pages and set Source to "GitHub Actions". You can add a custom domain on the same page, then run the workflow again so that links use it.
 
