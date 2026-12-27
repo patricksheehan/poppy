@@ -182,6 +182,26 @@ test('adjacent platforms are paired even when their names differ', () => {
   assert.deepEqual(group.stopIds, ['1', '2']);
 });
 
+test('Muni platforms use the name riders know, whichever side is nearer', () => {
+  const stops = [
+    rawStop(1, 'Sunset Tunnel East Portal', 37.769285, -122.433511),
+    rawStop(2, 'Duboce St/Noe St/Duboce Park', 37.769357, -122.433557),
+  ];
+  for (const { geometry: { coordinates: [lon, lat] } } of stops) {
+    const [group] = groupStops(stops, { lat, lon }, 'lightRail');
+    assert.equal(group.name, 'Duboce Ave & Noe St');
+    assert.equal(group.stopIds.length, 2);
+  }
+});
+
+test('Muni names apply whatever the capitals, and only to the Bay Area feed', () => {
+  const nameOf = (name: string, extra = {}) => groupStops([rawStop(1, name, 37.7648, -122.4214, extra)], HERE, 'lightRail')[0].name;
+  assert.equal(nameOf('Wawona/46th Ave /Sf Zoo'), 'Wawona St & 46th Ave');
+  assert.equal(nameOf('Metro Castro Station/Downtown'), 'Castro Station');
+  assert.equal(nameOf('Coit Tower'), 'Coit Tower');
+  assert.equal(nameOf('Sunset Tunnel East Portal', { feed_version: { feed: { onestop_id: 'f-other' } } }), 'Sunset Tunnel East Portal');
+});
+
 test('with a server address, requests go there without a key', async () => {
   const seen: string[] = [];
   globalThis.fetch = async (input, init) => {

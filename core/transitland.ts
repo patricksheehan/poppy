@@ -1,6 +1,7 @@
 // Transitland (https://www.transit.land) merges static timetables and live
 // predictions for most agencies, so one client covers every mode.
 import { getJson } from './http.ts';
+import { riderName } from './stopNames.ts';
 import type { Departure, LatLon, Mode } from './types.ts';
 
 const TRANSITLAND = 'https://transit.land/api/v2/rest';
@@ -79,10 +80,11 @@ export function groupStops(rawStops: any[], here: LatLon, mode: Mode): StopGroup
     const coords = place.geometry?.coordinates ?? raw.geometry?.coordinates;
     if (!coords) continue;
     const at = { lat: coords[1], lon: coords[0] };
+    const feed = raw.feed_version?.feed?.onestop_id ?? '';
     byId.set(String(place.id), {
       id: String(place.id),
-      name: place.stop_name ?? raw.stop_name ?? '',
-      feed: raw.feed_version?.feed?.onestop_id ?? '',
+      name: riderName(place.stop_name ?? raw.stop_name ?? '', feed),
+      feed,
       at,
       distance: distanceMeters(here, at),
     });
