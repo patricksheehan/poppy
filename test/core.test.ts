@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { describeTime } from '../core/age.ts';
 import { parseBartDepartures } from '../core/bart.ts';
-import { availableModes, parseChoice, toggleHidden, toggleSelected } from '../core/choice.ts';
-import { minutesUntil, toRows } from '../core/departures.ts';
+import { availableModes, parseChoice, toggleHidden, toggleSelected, toggleTimetable } from '../core/choice.ts';
+import { chooseTimes, minutesUntil, toRows } from '../core/departures.ts';
 import { fetch511Departures } from '../core/fiveEleven.ts';
 import { findPlaces, parsePlaces } from '../core/geocode.ts';
 import { createNearbyLoader } from '../core/nearby.ts';
@@ -99,6 +99,7 @@ test('Transitland: live time wins, cancellations go, platforms are merged', () =
   assert.equal(result.length, 2);
   assert.deepEqual(result.map((d) => [minutesUntil(d.time, NOW), d.realtime]), [[12, true], [10, false]]);
   assert.equal(result[0].color, '#005B95');
+  assert.deepEqual(result.map((d) => d.scheduled), [Date.parse('2026-12-27T20:10:00Z'), undefined]);
 });
 
 test('BART: minutes, "Leaving" and cancelled trains', () => {
@@ -130,6 +131,17 @@ test('errors do not leak the API key', async () => {
   globalThis.fetch = async () => new Response('', { status: 401 });
   await assert.rejects(fetch511Departures('SF', '1', 'secret'), (e: Error) =>
     /rejected the API key/.test(e.message) && !e.message.includes('secret'));
+});
+
+test('times are live only, or scheduled only', () => {
+  const base = { mode: 'bus', route: '14', destination: 'X', direction: '', stopId: '1' } as const;
+  const all: Departure[] = [
+    { ...base, time: 12, realtime: true, scheduled: 10 },
+    { ...base, time: 20, realtime: false },
+    { ...base, time: 30, realtime: true }, // not in the timetable
+  ];
+  assert.deepEqual(chooseTimes(all).map((d) => d.time), [12, 30]);
+  assert.deepEqual(chooseTimes(all, true).map((d) => [d.time, d.realtime]), [[10, false], [20, false]]);
 });
 
 test('rows drop departed vehicles and keep the next three', () => {
@@ -407,6 +419,16 @@ test('choice: selecting toggles, and one mode always stays', () => {
   const last = { hidden: ['lightRail', 'subway', 'train'] as Mode[] };
   assert.equal(toggleHidden(last, 'bus'), last);
   assert.deepEqual(toggleHidden(last, 'train'), { hidden: ['lightRail', 'subway'] });
+});
+
+test('choice: scheduled times stay on whatever else changes', () => {
+  const on = toggleTimetable(parseChoice(null));
+  assert.deepEqual(on, { hidden: [], timetable: true });
+  assert.deepEqual(parseChoice(JSON.stringify(on)), on);
+  assert.deepEqual(toggleSelected(toggleSelected(on, 'bus'), 'bus'), on);
+  assert.deepEqual(toggleHidden(toggleHidden(on, 'bus'), 'bus'), on);
+  assert.deepEqual(toggleTimetable(on), { hidden: [] });
+  assert.deepEqual(parseChoice('{"timetable":"yes"}'), { hidden: [] });
 });
 
 test('choice: bad or contradictory storage is ignored', () => {

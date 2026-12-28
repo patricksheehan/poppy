@@ -16,6 +16,8 @@ export interface Departure {
   time: number;
   /** False when this is only a timetable entry, with no live prediction. */
   realtime: boolean;
+  /** For a live one, when the timetable has it, if known. */
+  scheduled?: number;
   /** "#rrggbb" */
   color?: string;
 }

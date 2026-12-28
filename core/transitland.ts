@@ -263,7 +263,8 @@ export function parseTransitlandDepartures(json: any, stopId: string): Departure
         const gone = [d.schedule_relationship, d.trip?.schedule_relationship];
         if (!mode || gone.some((s) => ['CANCELED', 'SKIPPED', 'DELETED'].includes(s))) continue;
         const live = d.departure?.estimated_utc;
-        const time = Date.parse(live ?? d.departure?.scheduled_utc);
+        const scheduled = Date.parse(d.departure?.scheduled_utc);
+        const time = live ? Date.parse(live) : scheduled;
         if (Number.isNaN(time)) continue;
         // Service date matters: one trip_id runs every day.
         const key = `${d.trip.trip_id}|${d.service_date}|${d.stop_sequence}`;
@@ -276,6 +277,7 @@ export function parseTransitlandDepartures(json: any, stopId: string): Departure
           stopId,
           time,
           realtime: Boolean(live),
+          ...(live && !Number.isNaN(scheduled) && { scheduled }),
           color: route.route_color ? `#${String(route.route_color).replace('#', '')}` : undefined,
         });
       }

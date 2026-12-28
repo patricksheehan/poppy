@@ -24,6 +24,8 @@ Transitland covers agencies worldwide, so this is not limited to the Bay Area.
 
 Tap a kind of transit at the top to see only its nearest stops, and tap it again to see every kind. To hide a kind you never use, tap the info icon at the bottom.
 
+It shows only live times. To see the timetable instead, tap the info icon and switch on "Scheduled times only". Those times are red and underlined.
+
 If you do not share your location, you can enter an address instead. To change it later, tap the info icon at the bottom. [Photon](https://photon.komoot.io), a free public service, looks it up.
 
 It opens with the stops and times it showed last, and gets new ones meanwhile. It keeps using the same location until you have moved more than 500 m, so it rarely waits for a new one.
@@ -38,7 +40,7 @@ With your own key, a refresh uses about 7 requests, or a few more when you have 
 
 Shows the same departures on the Home Screen, in three sizes. It needs iOS 17 and a server (see Deployment), and you have to open the app once first. When you add it, allow it to use your location, or enter an address in the app.
 
-Its buttons choose what it shows, as in the app, and the two share one choice. The small size has no room for them and just follows. The buttons do nothing while the phone is locked. After a press, the stops change at once and pulse until their lines and times have loaded. Their names come with the previous refresh, at no extra cost.
+Its buttons choose what it shows, as in the app, and the two share one choice, including scheduled times. The small size has no room for them and just follows. The buttons do nothing while the phone is locked. After a press, the stops change at once and pulse until their lines and times have loaded. Their names come with the previous refresh, at no extra cost.
 
 To see it without unlocking, add it to the Today View, then swipe right on the Lock Screen.
 

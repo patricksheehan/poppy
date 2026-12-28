@@ -1,13 +1,15 @@
 import Foundation
 import Security
 
-/// Which modes to show. The app shares this through the Keychain, and has the
+/// Which modes and times to show. The app shares this through the Keychain, and has the
 /// same rules, in core/choice.ts.
 struct Choice: Codable, Equatable {
     /// The only mode to show, with several stops. Nil for every mode that is not hidden.
     var selected: Mode?
     /// Modes without even a button. Never all of them.
     var hidden: [Mode] = []
+    /// Show scheduled times only. Live times only when nil.
+    var timetable: Bool?
 
     /// The modes that have a button.
     var available: [Mode] { Mode.allCases.filter { !hidden.contains($0) } }

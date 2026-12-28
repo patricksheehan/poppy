@@ -12,6 +12,18 @@ export function upcoming(departures: Departure[], now: number, count = Infinity)
     .slice(0, count);
 }
 
+/**
+ * Only the live ones, or with `timetable` all of them at their scheduled times.
+ * The iOS widget has the same rules, in targets/widget/Nearby.swift.
+ */
+export function chooseTimes(departures: Departure[], timetable = false): Departure[] {
+  if (!timetable) return departures.filter((d) => d.realtime);
+  return departures.flatMap(({ scheduled, ...d }) => {
+    if (!d.realtime) return [d];
+    return scheduled === undefined ? [] : [{ ...d, time: scheduled, realtime: false }];
+  });
+}
+
 export interface Row {
   key: string;
   route: string;

@@ -10,6 +10,7 @@ export function demoNearby(modes: Mode[], stopsEach: number): NearbyMode[] {
     minutes.map((m) => ({
       mode, route, destination, color, direction: '', stopId: 'demo', realtime: live,
       time: now + m * 60_000 + 30_000,
+      scheduled: live ? now + (m - 1) * 60_000 + 30_000 : undefined, // all a minute late
     }));
   const stop = (mode: Mode, name: string, distanceMeters: number) => ({
     mode, name, distanceMeters, stopIds: [`demo ${name}`], routeIds: [],

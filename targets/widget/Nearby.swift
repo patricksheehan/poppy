@@ -31,14 +31,18 @@ struct Nearby: Codable {
     /// The server's clock may be ahead of this one.
     var updated: Date { updatedAt.map { min(.now, Date(timeIntervalSince1970: $0 / 1000)) } ?? .now }
 
+    /// Only live times, or with `timetable` only scheduled ones (as in core/departures.ts).
     /// Drops departed vehicles, then the lines and stops left with none. Soonest line first.
-    func upcoming(at date: Date) -> [NearbyMode] {
+    func upcoming(at date: Date, timetable: Bool) -> [NearbyMode] {
         modes.compactMap { mode in
             var mode = mode
             mode.rows = mode.rows
                 .compactMap { row in
                     var row = row
-                    row.departures.removeAll { $0.date < date }
+                    row.departures = row.departures
+                        .compactMap { timetable ? $0.fromTimetable : $0.realtime ? $0 : nil }
+                        .filter { $0.date >= date }
+                        .sorted { $0.time < $1.time }
                     return row.departures.isEmpty ? nil : row
                 }
                 .sorted { $0.departures[0].time < $1.departures[0].time }
@@ -78,6 +82,13 @@ struct Departure: Codable {
     var time: Double
     /// False when this is only a timetable entry.
     var realtime: Bool
+    /// For a live one, when the timetable has it, if known.
+    var scheduled: Double?
+
+    /// At its scheduled time. Nil when that is not known.
+    var fromTimetable: Departure? {
+        realtime ? scheduled.map { Departure(time: $0, realtime: false) } : self
+    }
 
     var date: Date { Date(timeIntervalSince1970: time / 1000) }
 
@@ -210,9 +221,9 @@ enum Loading {
 extension Nearby {
     /// Made-up departures, for the widget gallery.
     static func sample(at now: Date) -> Nearby {
-        func row(_ route: String, _ destination: String, _ color: String, _ minutes: [Double], live: Bool = true) -> Row {
+        func row(_ route: String, _ destination: String, _ color: String, _ minutes: [Double]) -> Row {
             Row(route: route, destination: destination, color: color, departures: minutes.map {
-                Departure(time: (now.timeIntervalSince1970 + $0 * 60 + 30) * 1000, realtime: live)
+                Departure(time: (now.timeIntervalSince1970 + $0 * 60 + 30) * 1000, realtime: true)
             })
         }
         func mode(_ mode: Mode, _ stop: String, _ meters: Double, _ rows: [Row]) -> NearbyMode {
@@ -235,7 +246,7 @@ extension Nearby {
             mode(.bus, "Mission St & 16th St", 110, [
                 row("14", "Daly City BART", "#005B95", [2, 11, 19]),
                 row("14", "Ferry Plaza", "#005B95", [5, 13, 24]),
-                row("22", "Marina District", "#005B95", [8, 21, 33], live: false),
+                row("22", "Marina District", "#005B95", [8, 21, 33]),
             ]),
         ])
     }

@@ -14,7 +14,7 @@ struct Entry: TimelineEntry {
     var content: Content
 
     static func sample(at now: Date) -> Entry {
-        Entry(date: now, content: .departures(Nearby.sample(at: now).upcoming(at: now), updated: now))
+        Entry(date: now, content: .departures(Nearby.sample(at: now).upcoming(at: now, timetable: false), updated: now))
     }
 }
 
@@ -99,10 +99,14 @@ struct Provider: AppIntentTimelineProvider {
     /// One entry a minute, so the countdown runs without asking the server again.
     private func countdown(_ saved: Saved, _ choice: Choice, from start: Date = .now) -> [Entry] {
         let end = saved.date.addingTimeInterval(Saved.usableSeconds)
+        let timetable = choice.timetable ?? false
         var entries = stride(from: start, to: end, by: 60).map { date in
-            let modes = saved.nearby.upcoming(at: date)
+            let modes = saved.nearby.upcoming(at: date, timetable: timetable)
+            let onlyScheduled = modes.isEmpty && !timetable && !saved.nearby.upcoming(at: date, timetable: true).isEmpty
             return Entry(date: date, choice: choice, content: modes.isEmpty
-                ? .message("No departures nearby in the next 2 hours.")
+                ? .message(onlyScheduled
+                    ? "No live times nearby now. You can switch to scheduled times in the app."
+                    : "No departures nearby in the next 2 hours.")
                 : .departures(modes, updated: saved.date))
         }
         entries.append(Entry(date: max(start, end), choice: choice, content: .message("These times are out of date.")))

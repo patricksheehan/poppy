@@ -16,8 +16,8 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { describeTime } from '../core/age.ts';
-import { availableModes, toggleHidden, toggleSelected, type Choice } from '../core/choice.ts';
-import { minutesUntil, toRows, type Row } from '../core/departures.ts';
+import { availableModes, toggleHidden, toggleSelected, toggleTimetable, type Choice } from '../core/choice.ts';
+import { chooseTimes, minutesUntil, toRows, upcoming, type Row } from '../core/departures.ts';
 import type { Place } from '../core/geocode.ts';
 import type { NearbyMode } from '../core/nearby.ts';
 import { MODES, type Mode } from '../core/types.ts';
@@ -151,6 +151,7 @@ function Departures(props: DeparturesProps) {
             now={now}
             loading={loading}
             showIcon={!selected}
+            timetable={choice.timetable}
           />
         ))}
         {nearby && !complete && loading && <ActivityIndicator color={colors.orange} />}
@@ -167,7 +168,7 @@ function Departures(props: DeparturesProps) {
       <View style={styles.footer}>
         {showInfo && (
           <>
-            <ModeSwitches choice={choice} onChange={onChangeChoice} />
+            <Switches choice={choice} onChange={onChangeChoice} />
             {!demo && place && (
               <Text style={[text, styles.footerText]}>Near {place.label}</Text>
             )}
@@ -182,7 +183,7 @@ function Departures(props: DeparturesProps) {
                 {place && <FooterLink label="Use my location" onPress={() => changePlace(null)} />}
               </View>
             )}
-            {updatedAt !== undefined && (
+            {choice.timetable && (
               <Text style={[text, styles.footerText]}>
                 <Text style={styles.scheduled}>Red underlined times</Text> are from the timetable, not live
               </Text>
@@ -245,8 +246,8 @@ function ModeButtons({ choice, onPress }: { choice: Choice; onPress: (mode: Mode
   );
 }
 
-/** For modes that someone never uses. */
-function ModeSwitches({ choice, onChange }: { choice: Choice; onChange: (choice: Choice) => void }) {
+/** For modes that someone never uses, and for the timetable. */
+function Switches({ choice, onChange }: { choice: Choice; onChange: (choice: Choice) => void }) {
   const available = availableModes(choice);
   return (
     <View style={styles.switches}>
@@ -268,6 +269,18 @@ function ModeSwitches({ choice, onChange }: { choice: Choice; onChange: (choice:
           </View>
         );
       })}
+      <View style={styles.switchRow}>
+        <MaterialCommunityIcons name="clock-outline" size={24} color={colors.violet} />
+        <Text style={[text, styles.switchLabel]}>Scheduled times only</Text>
+        <Switch
+          accessibilityLabel="Show scheduled times only"
+          value={choice.timetable ?? false}
+          onValueChange={() => onChange(toggleTimetable(choice))}
+          trackColor={{ true: colors.orange, false: colors.divider }}
+          thumbColor="#FFFFFF"
+          {...WEB_SWITCH}
+        />
+      </View>
     </View>
   );
 }
@@ -291,12 +304,14 @@ interface StopSectionProps {
   now: number;
   loading: boolean;
   showIcon: boolean;
+  timetable?: boolean;
 }
 
-function StopSection({ nearby, now, loading, showIcon }: StopSectionProps) {
+function StopSection({ nearby, now, loading, showIcon, timetable }: StopSectionProps) {
   const { mode, stop, departures, error, pending } = nearby;
   const label = MODE_LABELS[mode];
-  const rows = toRows(departures, now);
+  const rows = toRows(chooseTimes(departures, timetable), now);
+  const onlyScheduled = !timetable && upcoming(departures, now).length > 0;
   return (
     <View style={styles.section}>
       <View style={styles.header}>
@@ -317,7 +332,9 @@ function StopSection({ nearby, now, loading, showIcon }: StopSectionProps) {
         <Text style={[text, styles.empty]}>
           {pending
             ? loading ? 'Loading times…' : 'No times yet'
-            : error ?? (stop ? 'No departures in the next 2 hours' : 'None nearby')}
+            : onlyScheduled
+              ? 'No live times now. For scheduled times, tap the info icon.'
+              : error ?? (stop ? 'No departures in the next 2 hours' : 'None nearby')}
         </Text>
       )}
     </View>
