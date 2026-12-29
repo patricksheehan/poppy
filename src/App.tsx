@@ -2,7 +2,7 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { BlurTargetView } from 'expo-blur';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
-import { Fragment, useState, type ComponentRef } from 'react';
+import { Fragment, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -32,7 +32,6 @@ import { useApiKey } from './useApiKey';
 import { useChoice } from './useChoice';
 import { useNearby } from './useNearby';
 import { usePlace } from './usePlace';
-import { useScrolledDown } from './useScrolledDown';
 import { useWidget } from './widget';
 
 const MODE_LABELS: Record<Mode, string> = {
@@ -115,12 +114,20 @@ function Departures(props: DeparturesProps) {
   const [enteringAddress, setEnteringAddress] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
   const showForm = !demo && (enteringAddress || locationFailed);
-  // The content scrolls behind the bars, so it needs room at both ends.
+  // The content scrolls behind the bar, so it needs room at the top.
   const insets = useSafeAreaInsets();
   const [content, setContent] = useState<ComponentRef<typeof View> | null>(null);
   const [topBar, setTopBar] = useState(insets.top + 60);
-  const { scrolledDown, show, onScroll } = useScrolledDown(selected ?? 'all');
-  const [bottomBar, setBottomBar] = useState(insets.bottom + 42);
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const justOpened = useRef(false); // the info, which is at the end and may be out of sight
+  const toggleInfo = () => {
+    justOpened.current = !showInfo;
+    setShowInfo(!showInfo);
+  };
+  const toggleAddress = () => {
+    setEnteringAddress(!enteringAddress);
+    if (!enteringAddress) scrollTo(scroller.current, 'top'); // where the form is
+  };
   const changePlace = (next: Place | null) => {
     setEnteringAddress(false);
     setShowInfo(false);
@@ -128,29 +135,34 @@ function Departures(props: DeparturesProps) {
   };
   return (
     <View style={styles.screen}>
-      <Bar edge="top" behind={content} onHeight={setTopBar} style={styles.modeButtons}>
+      <Bar behind={content} onHeight={setTopBar} style={styles.modeButtons}>
         <ModeButtons
           choice={choice}
           onPress={(mode) => {
             setMore(undefined);
             onChangeChoice(toggleSelected(choice, mode));
+            if (Platform.OS === 'web') window.scrollTo(0, 0);
           }}
         />
       </Bar>
       <BlurTargetView ref={setContent} style={styles.screen}>
         <ScrollView
+          ref={scroller}
           key={selected ?? 'all'} // starts at the top
           contentContainerStyle={{
+            flexGrow: 1,
             paddingTop: topBar,
-            paddingBottom: bottomBar,
+            paddingBottom: insets.bottom,
             paddingLeft: insets.left,
             paddingRight: insets.right,
           }}
           style={WEB_SCROLL}
-          onScroll={onScroll}
-          scrollEventThrottle={16}
+          onContentSizeChange={() => {
+            if (justOpened.current) scrollTo(scroller.current, 'end');
+            justOpened.current = false;
+          }}
           automaticallyAdjustsScrollIndicatorInsets={false}
-          scrollIndicatorInsets={{ top: topBar, bottom: bottomBar }}
+          scrollIndicatorInsets={{ top: topBar, bottom: insets.bottom }}
           keyboardShouldPersistTaps="handled"
           refreshControl={
             <RefreshControl
@@ -189,71 +201,72 @@ function Departures(props: DeparturesProps) {
               </Pressable>
             )}
           </View>
+          <View style={styles.footer}>
+            <View style={styles.footerRow}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Information and settings"
+                aria-expanded={showInfo}
+                onPress={toggleInfo}
+                hitSlop={10}
+              >
+                <MaterialCommunityIcons
+                  name={showInfo ? 'close-circle' : 'information'}
+                  size={26}
+                  color={colors.orange}
+                />
+              </Pressable>
+              {demo && <Text style={[text, styles.footerText]}>Made-up times, not real departures</Text>}
+              {!demo && updatedAt !== undefined && (
+                <Text style={[text, styles.footerText]}>Last updated {describeTime(updatedAt, now)}</Text>
+              )}
+            </View>
+            {showInfo && (
+              <>
+                <Switches choice={choice} onChange={onChangeChoice} />
+                {!demo && place && (
+                  <Text style={[text, styles.footerText]}>Near {place.label}</Text>
+                )}
+                {!demo && (
+                  <View style={styles.footerLinks}>
+                    {!locationFailed && (
+                      <FooterLink
+                        label={enteringAddress ? 'Cancel' : place ? 'Change address' : 'Enter an address'}
+                        onPress={toggleAddress}
+                      />
+                    )}
+                    {place && <FooterLink label="Use my location" onPress={() => changePlace(null)} />}
+                  </View>
+                )}
+                {choice.timetable && (
+                  <Text style={[text, styles.footerText]}>
+                    <Text style={styles.scheduled}>Red underlined times</Text> are from the timetable, not live
+                  </Text>
+                )}
+                {(demo || !SERVER_URL) && (
+                  <FooterLink label={demo ? 'Use real times' : 'Change API key'} onPress={onChangeKey} />
+                )}
+                <View style={styles.footerLinks}>
+                  <FooterLink label="Data from Transitland" url={TRANSITLAND_TERMS_URL} />
+                  <FooterLink label="Privacy" url={PRIVACY_URL} />
+                  <FooterLink label="Support" url={SUPPORT_URL} />
+                  {Platform.OS === 'web' && <FooterLink label="Terms" url={TERMS_URL} />}
+                </View>
+              </>
+            )}
+          </View>
         </ScrollView>
       </BlurTargetView>
-      <Bar
-        edge="bottom"
-        behind={content}
-        onHeight={setBottomBar}
-        hidden={scrolledDown && !showInfo}
-        style={styles.footer}
-      >
-        {showInfo && (
-          <>
-            <Switches choice={choice} onChange={onChangeChoice} />
-            {!demo && place && (
-              <Text style={[text, styles.footerText]}>Near {place.label}</Text>
-            )}
-            {!demo && (
-              <View style={styles.footerLinks}>
-                {!locationFailed && (
-                  <FooterLink
-                    label={enteringAddress ? 'Cancel' : place ? 'Change address' : 'Enter an address'}
-                    onPress={() => setEnteringAddress(!enteringAddress)}
-                  />
-                )}
-                {place && <FooterLink label="Use my location" onPress={() => changePlace(null)} />}
-              </View>
-            )}
-            {choice.timetable && (
-              <Text style={[text, styles.footerText]}>
-                <Text style={styles.scheduled}>Red underlined times</Text> are from the timetable, not live
-              </Text>
-            )}
-            {(demo || !SERVER_URL) && (
-              <FooterLink label={demo ? 'Use real times' : 'Change API key'} onPress={onChangeKey} />
-            )}
-            <View style={styles.footerLinks}>
-              <FooterLink label="Data from Transitland" url={TRANSITLAND_TERMS_URL} />
-              <FooterLink label="Privacy" url={PRIVACY_URL} />
-              <FooterLink label="Support" url={SUPPORT_URL} />
-              {Platform.OS === 'web' && <FooterLink label="Terms" url={TERMS_URL} />}
-            </View>
-          </>
-        )}
-        <View style={styles.footerRow}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Information and settings"
-            aria-expanded={showInfo}
-            onPress={() => setShowInfo(!showInfo)}
-            onFocus={show}
-            hitSlop={10}
-          >
-            <MaterialCommunityIcons
-              name={showInfo ? 'close-circle' : 'information'}
-              size={26}
-              color={colors.orange}
-            />
-          </Pressable>
-          {demo && <Text style={[text, styles.footerText]}>Made-up times, not real departures</Text>}
-          {!demo && updatedAt !== undefined && (
-            <Text style={[text, styles.footerText]}>Last updated {describeTime(updatedAt, now)}</Text>
-          )}
-        </View>
-      </Bar>
     </View>
   );
+}
+
+/** On the web the page scrolls instead of the view (see Bar.tsx). */
+function scrollTo(view: ComponentRef<typeof ScrollView> | null, where: 'top' | 'end') {
+  if (Platform.OS === 'web') {
+    window.scrollTo({ top: where === 'top' ? 0 : document.documentElement.scrollHeight, behavior: 'smooth' });
+  } else if (where === 'top') view?.scrollTo({ y: 0 });
+  else view?.scrollToEnd();
 }
 
 /** Pressing one shows only that mode, and pressing it again shows all of them. */
@@ -408,7 +421,7 @@ const WEB_SCROLL: object | undefined = Platform.OS === 'web' ? { overflow: 'visi
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 20, gap: 32, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  content: { flexGrow: 1, padding: 20, gap: 32, width: '100%', maxWidth: 640, alignSelf: 'center' },
   modeButtons: {
     flexDirection: 'row',
     gap: 8,
@@ -461,7 +474,7 @@ const styles = StyleSheet.create({
   empty: { color: colors.gray, fontSize: 15 },
   footer: {
     paddingHorizontal: 20,
-    paddingVertical: 8,
+    paddingVertical: 12,
     gap: 6,
     alignItems: 'center',
     width: '100%',
