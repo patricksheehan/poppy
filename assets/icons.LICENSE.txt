@@ -1,0 +1,5 @@
+tram.png, subway.png and bus.png are the icons of those names from Material Design
+Icons by Pictogrammers (https://pictogrammers.com/library/mdi/), drawn as images.
+
+Licensed under the Apache License, Version 2.0. You may obtain a copy at
+https://www.apache.org/licenses/LICENSE-2.0

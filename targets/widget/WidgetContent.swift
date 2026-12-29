@@ -164,16 +164,12 @@ private struct ListLayout {
     }
 }
 
-/// Filled, like the app's icons (src/ModeIcon.ios.tsx).
+/// The app's icons (src/ModeIcon.tsx), named after the modes in expo-target.config.js.
 private struct ModeSymbol: View {
     var mode: Mode
 
     var body: some View {
-        if let symbol = mode.symbol {
-            Image(systemName: symbol).font(.system(size: 13))
-        } else {
-            Image("train").renderingMode(.template).resizable().frame(width: 18, height: 18)
-        }
+        Image(mode.rawValue).renderingMode(.template).resizable().frame(width: 18, height: 18)
     }
 }
 

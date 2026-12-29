@@ -11,16 +11,6 @@ enum Mode: String, Codable, CaseIterable {
         case .bus: "Bus"
         }
     }
-
-    /// None for trains, because Apple's is only an outline. They use assets/train.png.
-    var symbol: String? {
-        switch self {
-        case .lightRail: "tram.fill"
-        case .subway: "tram.fill.tunnel"
-        case .train: nil
-        case .bus: "bus.fill"
-        }
-    }
 }
 
 /// The server's answer to `/nearby` (see worker/index.ts). Its order is the order shown.
