@@ -8,6 +8,7 @@ export const colors = {
   red: '#FF8C8C',
   gray: '#A9B5B5',
   bar: '#002B3659', // the background, see-through
+  barIos: '#00314159', // a little lighter, because Apple's blur darkens: together they match the background
 };
 
 export const text = { fontFamily: 'RobotoMono', color: colors.text, fontSize: 17 };

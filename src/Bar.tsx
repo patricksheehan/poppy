@@ -43,19 +43,24 @@ export function Bar({ edge, behind, onHeight, hidden = false, style, children }:
         { transform: [{ translateY: slide }] },
       ]}
     >
-      <BlurView
-        tint="dark"
-        intensity={50}
-        blurTarget={blurTarget}
-        blurMethod="dimezisBlurViewSdk31Plus"
-        style={[StyleSheet.absoluteFill, WEB && WEB_BLUR]}
-      />
+      {WEB ? (
+        <View style={[StyleSheet.absoluteFill, WEB_BLUR]} />
+      ) : (
+        <BlurView
+          tint="dark"
+          intensity={50}
+          blurTarget={blurTarget}
+          blurMethod="dimezisBlurViewSdk31Plus"
+          style={StyleSheet.absoluteFill}
+        />
+      )}
       <View
         style={[
           !WEB && styles.tint,
           {
-            paddingTop: edge === 'top' ? insets.top : 0,
-            paddingBottom: edge === 'bottom' ? insets.bottom : 0,
+            // At the bottom, half on each side, to center the content.
+            paddingTop: edge === 'top' ? insets.top : insets.bottom / 2,
+            paddingBottom: edge === 'top' ? 0 : insets.bottom / 2,
             paddingLeft: insets.left,
             paddingRight: insets.right,
           },
@@ -80,13 +85,14 @@ const WEB_BLUR: object = {
   top: SAFARI_ON_IPHONE ? -120 : 0,
   bottom: -40,
   pointerEvents: 'none',
+  backdropFilter: 'blur(10px)',
   backgroundImage: `linear-gradient(${SAFARI_ON_IPHONE ? colors.bar : colors.background}, ${colors.bar} 24px)`,
   maskImage: 'linear-gradient(#000 calc(100% - 40px), transparent calc(100% - 40px))',
 };
 
 const styles = StyleSheet.create({
   bar: { position: 'absolute', left: 0, right: 0, zIndex: 1, borderColor: colors.divider },
-  top: { top: 0, borderBottomWidth: StyleSheet.hairlineWidth },
+  top: { top: 0 },
   bottom: { bottom: 0, borderTopWidth: StyleSheet.hairlineWidth },
-  tint: { backgroundColor: colors.bar },
+  tint: { backgroundColor: Platform.OS === 'ios' ? colors.barIos : colors.bar },
 });
