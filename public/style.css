@@ -1,0 +1,18 @@
+/* For support.html, privacy.html and terms.html. Keep it in step with the app: colors with src/theme.ts, and the header with src/Bar.tsx. */
+body { --side: max(20px, calc(50% - 320px)); margin: 0; padding-bottom: 20px; background: #002B36; color: #C3C6F7; font: 17px/1.5 system-ui, sans-serif; }
+body > * { margin-left: var(--side); margin-right: var(--side); }
+h1, h2, a { color: #FA8205; }
+h1 { margin: 0; font-size: 22px; line-height: 1.2; }
+h2 { font-size: 20px; margin-top: 32px; }
+li { margin-bottom: 8px; }
+header {
+  position: sticky; top: 0; z-index: 1;
+  display: flex; align-items: center; gap: 16px;
+  margin: 0; padding: 8px var(--side);
+  background: linear-gradient(#002B3659, #002B3659), rgba(25, 25, 25, 0.39);
+  -webkit-backdrop-filter: saturate(180%) blur(10px);
+  backdrop-filter: saturate(180%) blur(10px);
+  border-bottom: 1px solid #0B4250;
+}
+header img { display: block; border-radius: 10px; }
+.button { display: inline-block; padding: 12px 20px; border-radius: 8px; background: #FA8205; color: #002B36; text-decoration: none; }
