@@ -9,10 +9,16 @@ header {
   position: sticky; top: 0; z-index: 1;
   display: flex; align-items: center; gap: 16px;
   margin: 0; padding: 8px var(--side);
-  background: linear-gradient(#002B3659, #002B3659), rgba(25, 25, 25, 0.39);
+  border-bottom: 1px solid #0B4250;
+}
+/* Browsers barely blur near the edges, so this reaches past the header, and the mask cuts off the rest. Nothing is past the screen's edge, so there it fades to the background. */
+header::before {
+  content: ""; position: absolute; z-index: -1; inset: 0 0 -40px; pointer-events: none;
+  background: linear-gradient(#002B36, #002B3659 24px), rgba(25, 25, 25, 0.39);
   -webkit-backdrop-filter: saturate(180%) blur(10px);
   backdrop-filter: saturate(180%) blur(10px);
-  border-bottom: 1px solid #0B4250;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 40px), transparent calc(100% - 40px));
+  mask-image: linear-gradient(#000 calc(100% - 40px), transparent calc(100% - 40px));
 }
 header img { display: block; border-radius: 10px; }
 .button { display: inline-block; padding: 12px 20px; border-radius: 8px; background: #FA8205; color: #002B36; text-decoration: none; }
