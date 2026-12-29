@@ -12,11 +12,12 @@ enum Mode: String, Codable, CaseIterable {
         }
     }
 
-    var symbol: String {
+    /// None for trains, because Apple's is only an outline. They use assets/train.png.
+    var symbol: String? {
         switch self {
         case .lightRail: "tram.fill"
         case .subway: "tram.fill.tunnel"
-        case .train: "train.side.front.car"
+        case .train: nil
         case .bus: "bus.fill"
         }
     }

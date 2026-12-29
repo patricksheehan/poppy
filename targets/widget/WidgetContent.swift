@@ -4,7 +4,8 @@ import SwiftUI
 private let orange = Color(hex: "#FA8205")
 private let violet = Color(hex: "#9CA0EC")
 let navy = Color(hex: "#002B36")
-private let red = Color(hex: "#FF6666")
+private let textColor = Color(hex: "#C3C6F7")
+private let red = Color(hex: "#FF8C8C")
 
 struct WidgetContent: View {
     var entry: Entry
@@ -27,7 +28,7 @@ struct WidgetContent: View {
             case let .message(text):
                 Text(text)
                     .font(.system(size: small ? 12 : 14, design: .monospaced))
-                    .foregroundStyle(violet)
+                    .foregroundStyle(textColor)
                     .minimumScaleFactor(0.7)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 buttons(small ? Text("Refresh") : nil)
@@ -52,8 +53,7 @@ struct WidgetContent: View {
     private func modeButton(_ mode: Mode) -> some View {
         let selected = entry.choice.selected
         return Button(intent: ToggleModeIntent(mode)) {
-            Image(systemName: mode.symbol)
-                .font(.system(size: 13))
+            ModeSymbol(mode: mode)
                 .foregroundStyle(mode == selected ? navy : orange)
                 .frame(maxWidth: .infinity, minHeight: 26)
                 .background(orange.opacity(mode == selected ? 1 : 0.18), in: .capsule)
@@ -164,12 +164,24 @@ private struct ListLayout {
     }
 }
 
+/// Filled, like the app's icons (src/ModeIcon.ios.tsx).
+private struct ModeSymbol: View {
+    var mode: Mode
+
+    var body: some View {
+        if let symbol = mode.symbol {
+            Image(systemName: symbol).font(.system(size: 13))
+        } else {
+            Image("train").renderingMode(.template).resizable().frame(width: 18, height: 18)
+        }
+    }
+}
+
 private struct ModeIcon: View {
     var mode: Mode
 
     var body: some View {
-        Image(systemName: mode.symbol)
-            .font(.system(size: 13))
+        ModeSymbol(mode: mode)
             .foregroundStyle(orange)
             .frame(width: 20)
             .accessibilityLabel(mode.label)
@@ -231,7 +243,7 @@ private struct RowView: View {
                 .fill(row.color.map(Color.init(hex:)) ?? violet)
                 .frame(width: 3, height: 13)
             Text(small ? row.shortLabel : row.label)
-                .foregroundStyle(violet)
+                .foregroundStyle(textColor)
             Spacer(minLength: 0)
             times.fixedSize()
         }
@@ -245,9 +257,9 @@ private struct RowView: View {
         row.departures.prefix(small ? 2 : 3).enumerated().reduce(Text("")) { text, item in
             let (index, departure) = item
             return text
-                + Text(index == 0 ? "" : ", ").foregroundStyle(violet)
+                + Text(index == 0 ? "" : ", ").foregroundStyle(textColor)
                 + Text("\(departure.minutes(from: now))")
-                    .foregroundStyle(departure.realtime ? violet : red)
+                    .foregroundStyle(departure.realtime ? textColor : red)
                     .underline(!departure.realtime)
         }
     }

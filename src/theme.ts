@@ -4,8 +4,10 @@ export const colors = {
   button: '#FA82052E', // orange, see-through
   orange: '#FA8205',
   violet: '#9CA0EC', // the old solarized violet, lightened to be readable
-  red: '#FF6666',
-  gray: '#93A1A1',
+  text: '#C3C6F7', // violet, lighter still, to stand out from the colors of lines
+  red: '#FF8C8C',
+  gray: '#A9B5B5',
+  bar: '#002B3659', // the background, see-through
 };
 
-export const text = { fontFamily: 'RobotoMono', color: colors.violet, fontSize: 17 };
+export const text = { fontFamily: 'RobotoMono', color: colors.text, fontSize: 17 };

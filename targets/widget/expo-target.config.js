@@ -7,6 +7,7 @@ module.exports = (config) => ({
   deploymentTarget: '17.0', // the refresh button needs it
   frameworks: ['SwiftUI', 'WidgetKit', 'AppIntents', 'CoreLocation'],
   colors: { $widgetBackground: config.backgroundColor, $accent: '#FA8205' },
+  images: { train: '../../assets/train.png' },
   entitlements: {
     // To read what the app shares. Not an App Group, because Expo can only register
     // those during a build that someone starts by hand and signs in to Apple for.

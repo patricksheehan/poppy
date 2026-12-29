@@ -1,7 +1,8 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { BlurTargetView } from 'expo-blur';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
-import { Fragment, useState } from 'react';
+import { Fragment, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -14,7 +15,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { describeTime } from '../core/age.ts';
 import { availableModes, toggleHidden, toggleSelected, toggleTimetable, type Choice } from '../core/choice.ts';
 import { chooseTimes, minutesUntil, toRows, upcoming, type Row } from '../core/departures.ts';
@@ -22,6 +23,7 @@ import type { Place } from '../core/geocode.ts';
 import type { NearbyMode } from '../core/nearby.ts';
 import { MODES, type Mode } from '../core/types.ts';
 import { AddressForm } from './AddressForm';
+import { Bar } from './Bar';
 import { PRIVACY_URL, SERVER_URL, SUPPORT_URL, TERMS_URL, TRANSITLAND_TERMS_URL } from './config';
 import { KeyForm } from './KeyForm';
 import { ModeIcon } from './ModeIcon';
@@ -61,27 +63,27 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={styles.screen}>
-        <StatusBar style="light" />
-        {demo || SERVER_URL || apiKey ? (
-          <Departures
-            apiKey={apiKey ?? ''}
-            demo={demo}
-            place={place ?? null}
-            choice={choice}
-            onChangeChoice={saveChoice}
-            onChangePlace={savePlace}
-            onChangeKey={() => {
-              setDemo(false);
-              saveApiKey('');
-            }}
-          />
-        ) : (
+      <StatusBar style="light" />
+      {demo || SERVER_URL || apiKey ? (
+        <Departures
+          apiKey={apiKey ?? ''}
+          demo={demo}
+          place={place ?? null}
+          choice={choice}
+          onChangeChoice={saveChoice}
+          onChangePlace={savePlace}
+          onChangeKey={() => {
+            setDemo(false);
+            saveApiKey('');
+          }}
+        />
+      ) : (
+        <SafeAreaView style={styles.screen}>
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
             <KeyForm onSave={saveApiKey} onDemo={() => setDemo(true)} />
           </ScrollView>
-        )}
-      </SafeAreaView>
+        </SafeAreaView>
+      )}
     </SafeAreaProvider>
   );
 }
@@ -112,60 +114,79 @@ function Departures(props: DeparturesProps) {
   const [enteringAddress, setEnteringAddress] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
   const showForm = !demo && (enteringAddress || locationFailed);
+  // The content scrolls behind the bars, so it needs room at both ends.
+  const insets = useSafeAreaInsets();
+  const [content, setContent] = useState<ComponentRef<typeof View> | null>(null);
+  const [topBar, setTopBar] = useState(insets.top + 60);
+  const [bottomBar, setBottomBar] = useState(insets.bottom + 60);
   const changePlace = (next: Place | null) => {
     setEnteringAddress(false);
     setShowInfo(false);
     onChangePlace(next);
   };
   return (
-    <>
-      <ModeButtons
-        choice={choice}
-        onPress={(mode) => {
-          setMore(undefined);
-          onChangeChoice(toggleSelected(choice, mode));
-        }}
-      />
-      <ScrollView
-        key={selected ?? 'all'} // starts at the top
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-        refreshControl={
-          <RefreshControl
-            refreshing={loading && complete}
-            onRefresh={refresh}
-            tintColor={colors.orange}
-          />
-        }
-      >
-        {error && <Text style={[text, styles.error]}>{error}</Text>}
-        {!demo && nearby && updatedAt !== undefined && now - updatedAt >= OLD_MS && (
-          <Text style={[text, styles.error]}>These times are from {describeTime(updatedAt, now)}</Text>
-        )}
-        {showForm && <AddressForm onChoose={changePlace} />}
-        {!nearby && !error && !showForm && <ActivityIndicator color={colors.orange} style={styles.spinner} />}
-        {nearby?.map((n) => (
-          <StopSection
-            key={`${n.mode} ${n.stop?.stopIds[0]}`}
-            nearby={n}
-            now={now}
-            loading={loading}
-            showIcon={!selected}
-            timetable={choice.timetable}
-          />
-        ))}
-        {nearby && !complete && loading && <ActivityIndicator color={colors.orange} />}
-        {mayHaveMore && (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setMore({ mode: selected, stops: Math.min(stops + STOPS_AT_A_TIME, MAX_STOPS) })}
-            style={styles.moreStops}
-          >
-            <Text style={[text, styles.moreStopsText]}>More stops</Text>
-          </Pressable>
-        )}
-      </ScrollView>
-      <View style={styles.footer}>
+    <View style={styles.screen}>
+      <Bar edge="top" behind={content} onHeight={setTopBar} style={styles.modeButtons}>
+        <ModeButtons
+          choice={choice}
+          onPress={(mode) => {
+            setMore(undefined);
+            onChangeChoice(toggleSelected(choice, mode));
+          }}
+        />
+      </Bar>
+      <BlurTargetView ref={setContent} style={styles.screen}>
+        <ScrollView
+          key={selected ?? 'all'} // starts at the top
+          contentContainerStyle={{
+            paddingTop: topBar,
+            paddingBottom: bottomBar,
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+          }}
+          automaticallyAdjustsScrollIndicatorInsets={false}
+          scrollIndicatorInsets={{ top: topBar, bottom: bottomBar }}
+          keyboardShouldPersistTaps="handled"
+          refreshControl={
+            <RefreshControl
+              refreshing={loading && complete}
+              onRefresh={refresh}
+              tintColor={colors.orange}
+              progressViewOffset={topBar}
+            />
+          }
+        >
+          <View style={styles.content}>
+            {error && <Text style={[text, styles.error]}>{error}</Text>}
+            {!demo && nearby && updatedAt !== undefined && now - updatedAt >= OLD_MS && (
+              <Text style={[text, styles.error]}>These times are from {describeTime(updatedAt, now)}</Text>
+            )}
+            {showForm && <AddressForm onChoose={changePlace} />}
+            {!nearby && !error && !showForm && <ActivityIndicator color={colors.orange} style={styles.spinner} />}
+            {nearby?.map((n) => (
+              <StopSection
+                key={`${n.mode} ${n.stop?.stopIds[0]}`}
+                nearby={n}
+                now={now}
+                loading={loading}
+                showIcon={!selected}
+                timetable={choice.timetable}
+              />
+            ))}
+            {nearby && !complete && loading && <ActivityIndicator color={colors.orange} />}
+            {mayHaveMore && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setMore({ mode: selected, stops: Math.min(stops + STOPS_AT_A_TIME, MAX_STOPS) })}
+                style={styles.moreStops}
+              >
+                <Text style={[text, styles.moreStopsText]}>More stops</Text>
+              </Pressable>
+            )}
+          </View>
+        </ScrollView>
+      </BlurTargetView>
+      <Bar edge="bottom" behind={content} onHeight={setBottomBar} style={styles.footer}>
         {showInfo && (
           <>
             <Switches choice={choice} onChange={onChangeChoice} />
@@ -211,13 +232,13 @@ function Departures(props: DeparturesProps) {
           hitSlop={10}
         >
           <MaterialCommunityIcons
-            name={showInfo ? 'close-circle-outline' : 'information-outline'}
+            name={showInfo ? 'close-circle' : 'information'}
             size={26}
             color={colors.orange}
           />
         </Pressable>
-      </View>
-    </>
+      </Bar>
+    </View>
   );
 }
 
@@ -225,7 +246,7 @@ function Departures(props: DeparturesProps) {
 function ModeButtons({ choice, onPress }: { choice: Choice; onPress: (mode: Mode) => void }) {
   const { selected } = choice;
   return (
-    <View style={styles.modeButtons}>
+    <>
       {availableModes(choice).map((mode) => (
         <Pressable
           key={mode}
@@ -242,7 +263,7 @@ function ModeButtons({ choice, onPress }: { choice: Choice; onPress: (mode: Mode
           <ModeIcon mode={mode} size={26} color={mode === selected ? colors.background : colors.orange} />
         </Pressable>
       ))}
-    </View>
+    </>
   );
 }
 
@@ -270,7 +291,7 @@ function Switches({ choice, onChange }: { choice: Choice; onChange: (choice: Cho
         );
       })}
       <View style={styles.switchRow}>
-        <MaterialCommunityIcons name="clock-outline" size={24} color={colors.violet} />
+        <MaterialCommunityIcons name="clock" size={24} color={colors.violet} />
         <Text style={[text, styles.switchLabel]}>Scheduled times only</Text>
         <Switch
           accessibilityLabel="Show scheduled times only"
