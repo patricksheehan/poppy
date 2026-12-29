@@ -1,25 +1,48 @@
 import { BlurView } from 'expo-blur';
-import type { ComponentProps, ComponentRef, ReactNode } from 'react';
-import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useEffect, useState, type ComponentProps, type ComponentRef, type ReactNode } from 'react';
+import { Animated, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from './theme';
 
 const WEB = Platform.OS === 'web';
 
 interface BarProps {
+  /** The website has only a top one. */
+  edge: 'top' | 'bottom';
   /** What scrolls behind the bar. Android needs to know. */
   behind: ComponentRef<typeof View> | null;
   onHeight: (height: number) => void;
+  /** Slides it off the screen. */
+  hidden?: boolean;
   style: StyleProp<ViewStyle>;
   children: ReactNode;
 }
 
-/** A see-through bar at the top of the screen, which blurs what scrolls behind it. */
-export function Bar({ behind, onHeight, style, children }: BarProps) {
+/** A see-through bar at the top or bottom of the screen, which blurs what scrolls behind it. */
+export function Bar({ edge, behind, onHeight, hidden = false, style, children }: BarProps) {
   const insets = useSafeAreaInsets();
   const blurTarget: ComponentProps<typeof BlurView>['blurTarget'] = { current: behind };
+  const [height, setHeight] = useState(0);
+  const [slide] = useState(() => new Animated.Value(0));
+  const away = edge === 'top' ? -height : height;
+  useEffect(() => {
+    const animation = Animated.timing(slide, { toValue: hidden ? away : 0, duration: 220, useNativeDriver: !WEB });
+    animation.start();
+    return () => animation.stop();
+  }, [slide, hidden, away]);
   return (
-    <View onLayout={(e) => onHeight(e.nativeEvent.layout.height)} style={[styles.bar, WEB && WEB_BAR]}>
+    <Animated.View
+      onLayout={(e) => {
+        setHeight(e.nativeEvent.layout.height);
+        onHeight(e.nativeEvent.layout.height);
+      }}
+      style={[
+        styles.bar,
+        edge === 'top' ? styles.top : styles.bottom,
+        WEB && WEB_BAR,
+        { transform: [{ translateY: slide }] },
+      ]}
+    >
       <BlurView
         tint="dark"
         intensity={50}
@@ -30,12 +53,17 @@ export function Bar({ behind, onHeight, style, children }: BarProps) {
       <View
         style={[
           !WEB && styles.tint,
-          { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right },
+          {
+            paddingTop: edge === 'top' ? insets.top : 0,
+            paddingBottom: edge === 'bottom' ? insets.bottom : 0,
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+          },
         ]}
       >
         <View style={style}>{children}</View>
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -57,14 +85,8 @@ const WEB_BLUR: object = {
 };
 
 const styles = StyleSheet.create({
-  bar: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    zIndex: 1,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.divider,
-  },
+  bar: { position: 'absolute', left: 0, right: 0, zIndex: 1, borderColor: colors.divider },
+  top: { top: 0, borderBottomWidth: StyleSheet.hairlineWidth },
+  bottom: { bottom: 0, borderTopWidth: StyleSheet.hairlineWidth },
   tint: { backgroundColor: colors.bar },
 });
