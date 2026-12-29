@@ -3,27 +3,24 @@
   <head>
     <meta charset="utf-8" />
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover" />
     <!-- Safari on iPhone colors its top and bottom bars from this and the page background. Keep both the same as `background` in src/theme.ts. -->
     <meta name="theme-color" content="#002B36" />
     <title>%WEB_TITLE%</title>
     <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
     <style id="expo-reset">
-      /* These styles make the body full-height */
+      /* The page itself scrolls, so that it shows behind Safari's bars on iPhone (see src/Bar.tsx). */
+      body {
+        margin: 0;
+      }
       html,
       body {
-        height: 100%;
         background-color: #002B36;
       }
-      /* These styles disable body scrolling if you are using <ScrollView> */
-      body {
-        overflow: hidden;
-      }
-      /* These styles make the root element full-height */
       #root {
         display: flex;
-        height: 100%;
-        flex: 1;
+        min-height: 100vh;
+        min-height: 100dvh;
       }
     </style>
   </head>

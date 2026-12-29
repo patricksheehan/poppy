@@ -32,6 +32,7 @@ import { useApiKey } from './useApiKey';
 import { useChoice } from './useChoice';
 import { useNearby } from './useNearby';
 import { usePlace } from './usePlace';
+import { useScrolledDown } from './useScrolledDown';
 import { useWidget } from './widget';
 
 const MODE_LABELS: Record<Mode, string> = {
@@ -118,7 +119,8 @@ function Departures(props: DeparturesProps) {
   const insets = useSafeAreaInsets();
   const [content, setContent] = useState<ComponentRef<typeof View> | null>(null);
   const [topBar, setTopBar] = useState(insets.top + 60);
-  const [bottomBar, setBottomBar] = useState(insets.bottom + 60);
+  const { scrolledDown, show, onScroll } = useScrolledDown(selected ?? 'all');
+  const [bottomBar, setBottomBar] = useState(insets.bottom + 42);
   const changePlace = (next: Place | null) => {
     setEnteringAddress(false);
     setShowInfo(false);
@@ -144,6 +146,9 @@ function Departures(props: DeparturesProps) {
             paddingLeft: insets.left,
             paddingRight: insets.right,
           }}
+          style={WEB_SCROLL}
+          onScroll={onScroll}
+          scrollEventThrottle={16}
           automaticallyAdjustsScrollIndicatorInsets={false}
           scrollIndicatorInsets={{ top: topBar, bottom: bottomBar }}
           keyboardShouldPersistTaps="handled"
@@ -186,7 +191,13 @@ function Departures(props: DeparturesProps) {
           </View>
         </ScrollView>
       </BlurTargetView>
-      <Bar edge="bottom" behind={content} onHeight={setBottomBar} style={styles.footer}>
+      <Bar
+        edge="bottom"
+        behind={content}
+        onHeight={setBottomBar}
+        hidden={scrolledDown && !showInfo}
+        style={styles.footer}
+      >
         {showInfo && (
           <>
             <Switches choice={choice} onChange={onChangeChoice} />
@@ -220,23 +231,26 @@ function Departures(props: DeparturesProps) {
             </View>
           </>
         )}
-        {demo && <Text style={[text, styles.footerText]}>Made-up times, not real departures</Text>}
-        {!demo && updatedAt !== undefined && (
-          <Text style={[text, styles.footerText]}>Last updated {describeTime(updatedAt, now)}</Text>
-        )}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Information and settings"
-          aria-expanded={showInfo}
-          onPress={() => setShowInfo(!showInfo)}
-          hitSlop={10}
-        >
-          <MaterialCommunityIcons
-            name={showInfo ? 'close-circle' : 'information'}
-            size={26}
-            color={colors.orange}
-          />
-        </Pressable>
+        <View style={styles.footerRow}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Information and settings"
+            aria-expanded={showInfo}
+            onPress={() => setShowInfo(!showInfo)}
+            onFocus={show}
+            hitSlop={10}
+          >
+            <MaterialCommunityIcons
+              name={showInfo ? 'close-circle' : 'information'}
+              size={26}
+              color={colors.orange}
+            />
+          </Pressable>
+          {demo && <Text style={[text, styles.footerText]}>Made-up times, not real departures</Text>}
+          {!demo && updatedAt !== undefined && (
+            <Text style={[text, styles.footerText]}>Last updated {describeTime(updatedAt, now)}</Text>
+          )}
+        </View>
       </Bar>
     </View>
   );
@@ -389,6 +403,9 @@ function miles(meters: number): string {
 // On the web the knob is teal without this. Phones ignore it.
 const WEB_SWITCH: object = { activeThumbColor: '#FFFFFF' };
 
+// The page scrolls instead (see Bar.tsx).
+const WEB_SCROLL: object | undefined = Platform.OS === 'web' ? { overflow: 'visible' } : undefined;
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: 20, gap: 32, width: '100%', maxWidth: 640, alignSelf: 'center' },
@@ -442,8 +459,17 @@ const styles = StyleSheet.create({
   times: { textAlign: 'right' },
   scheduled: { color: colors.red, textDecorationLine: 'underline' },
   empty: { color: colors.gray, fontSize: 15 },
-  footer: { padding: 8, gap: 6, alignItems: 'center' },
-  footerLinks: { flexDirection: 'row', gap: 24 },
+  footer: {
+    paddingHorizontal: 20,
+    paddingVertical: 8,
+    gap: 6,
+    alignItems: 'center',
+    width: '100%',
+    maxWidth: 640,
+    alignSelf: 'center',
+  },
+  footerRow: { flexDirection: 'row', alignItems: 'center', gap: 12, alignSelf: 'stretch' },
+  footerLinks: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 16, rowGap: 10 },
   footerText: { color: colors.orange, fontSize: 13, textAlign: 'center' },
   link: { textDecorationLine: 'underline' },
 });
