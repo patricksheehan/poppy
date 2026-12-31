@@ -170,8 +170,8 @@ struct Saved: Codable {
     }
 }
 
-/// After a mode button is pressed, each size of widget first gets a timeline without times, then a
-/// real one. iOS runs both only once the button's action has ended, so they cannot overlap with it.
+/// After a mode button is pressed, each size of widget gets a timeline with the times if they come
+/// soon, or else first one without times, then a real one. iOS runs both only once the button's action has ended, so they cannot overlap with it.
 /// It does not always ask for the second by itself, or when asked once (see Provider.timeline).
 enum Loading {
     private static let pressedKey = "pressed"

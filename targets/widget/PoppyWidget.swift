@@ -47,7 +47,7 @@ struct ToggleModeIntent: AppIntent {
             Loading.pressed()
             Timing.pressed()
             // The others share the choice. For this widget it adds to the reload that iOS does
-            // after any press, which makes the two timelines that Loading needs.
+            // after any press, which makes the two timelines that Loading needs when the times take long.
             WidgetCenter.shared.reloadAllTimelines()
         }
         return .result()

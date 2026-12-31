@@ -36,6 +36,9 @@ struct Provider: AppIntentTimelineProvider {
     private static let retryMinutes = 10.0
     /// After this, a lack of departures only means that the last answer has run out.
     private static let emptyIsTrueSeconds = 600.0
+    /// How long a press of a mode button may wait for the times before the widget shows that it is
+    /// loading. iOS always draws the widget once after a press, but may put off drawing it again.
+    private static let directSeconds = 1.5
     static let refreshPrompt = "Tap refresh to get new times."
 
     func placeholder(in context: Context) -> Entry { .sample(at: .now) }
@@ -54,9 +57,14 @@ struct Provider: AppIntentTimelineProvider {
             if let press { Loading.finished(for: size, press) }
             return timeline
         }
-        // Start now, so that the times are there, or nearly, when iOS asks for the next timeline.
+        // Usually the times come soon enough to be what is drawn after the press.
         let request = Request(Choice.load(), Settings.load(), context.family, press: press, ignoresKnownLocation: ignoresKnown)
         Task { try? await Loads.shared.load(request) }
+        if await Loads.shared.isReady(request, within: Self.directSeconds) {
+            let timeline = await load(intent, in: context) // the same answer
+            Loading.finished(for: size, press)
+            return timeline
+        }
         // iOS usually asks again by itself. If it has not soon, ask it to, more than once because
         // it may ignore that. This also keeps the widget running meanwhile.
         ProcessInfo.processInfo.performExpiringActivity(withReason: "Load departures") { expired in
@@ -193,19 +201,33 @@ private struct Busy: Error {}
 private actor Loads {
     static let shared = Loads()
     private var ofPress: [Request: Task<Loaded, Error>] = [:]
+    private var loaded: Set<Request> = []
 
     func load(_ request: Request) async throws -> Loaded {
         guard request.press != nil else { return try await Self.fetchPatiently(request) }
         if let task = ofPress[request] { return try await task.value }
         ofPress = ofPress.filter { $0.key.press == request.press } // earlier ones are no longer needed
+        loaded = loaded.filter { $0.press == request.press }
         let task = Task { try await Self.fetchPatiently(request) }
         ofPress[request] = task
         do {
-            return try await task.value
+            let answer = try await task.value
+            loaded.insert(request)
+            return answer
         } catch {
             ofPress[request] = nil // a later timeline may have more luck
             throw error
         }
+    }
+
+    /// Waits until this has been loaded, but no longer than `seconds`.
+    func isReady(_ request: Request, within seconds: Double) async -> Bool {
+        let end = Date.now.addingTimeInterval(seconds)
+        while !loaded.contains(request) {
+            if Date.now >= end { return false }
+            try? await Task.sleep(for: .seconds(0.03))
+        }
+        return true
     }
 
     /// Tries a second time if something goes wrong that may be over soon.
