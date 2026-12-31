@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { network, parseLookup } from './index.ts';
 import { setUp } from './local.ts';
-import type { StopTable } from './timetable.ts';
+import type { BusStops, StopTable } from './timetable.ts';
 
 const realFetch = globalThis.fetch;
 const realNow = Date.now;
@@ -225,7 +225,8 @@ test('built-in stations need no search, and are asked for by an id that lasts', 
   assert.equal((await get('/nearby?lat=37.7765&lon=-122.3945&modes=train')).status, 200);
   assert.ok(calls.every(({ url }) => url.pathname.endsWith('/departures')));
   assert.match(calls[0].url.href, /\/stops\/f-sf~bay~area~rg:mtc:caltrain-4th-&-king\/departures\?/);
-  assert.equal(parse('/stops/f-sf~bay~area~rg%3Anope/departures'), undefined);
+  assert.equal(parse('/stops/f-sf~bay~area~rg%3Aa%2Fb/departures'), undefined);
+  assert.equal(parse('/stops/f-another%3A1/departures'), undefined);
 });
 
 test('the status names listed stations that are gone', async () => {
@@ -420,4 +421,27 @@ test('live feed: once it and the timetable are there, nobody waits for Transitla
   await cache.alarm();
   await get(N);
   assert.ok(calls.length > 0 && (calls as string[]).every((path) => path.includes('next=7200')));
+});
+
+test('bus stops come from the list too, and from Transitland when that is wrong', async () => {
+  const calls: string[] = [];
+  globalThis.fetch = (async (input: any) => {
+    const url = new URL(String(input));
+    if (url.hostname === 'api.511.org') return new Response('', { status: 500 });
+    const path = decodeURIComponent(url.pathname).replace('/api/v2/rest', '');
+    calls.push(path);
+    if (path === '/stops') return Response.json({ stops: [{ id: 7, stop_name: 'New', geometry: { coordinates: [-122.4214, 37.7649] } }] });
+    if (path.includes(':gone')) return Response.json({ stops: [] });
+    return Response.json({ stops: [{ departures: [] }] });
+  }) as any;
+  const name = async (stopId: string) => {
+    const bus: BusStops = { stops: [[stopId, 'A & B', 37.7648, -122.4214, ['SF:14'], null], ['far', 'Z', 37.9, -122.4214, ['SF:14'], null]], stations: {} };
+    const TIMETABLES = { fetch: async (url: any) => (String(url).endsWith('/bus.json') ? Response.json(bus) : new Response('', { status: 404 })) };
+    calls.length = 0;
+    const { get } = setUp(true, { API_KEY_511: 'x', TIMETABLES });
+    return ((await (await get(BUS)).json()) as any).modes[0].stop.name;
+  };
+  assert.equal(await name('a&b'), 'A & B');
+  assert.deepEqual(calls, ['/stops/f-sf~bay~area~rg:a&b/departures']); // as there is no timetable here
+  assert.equal(await name('gone'), 'New');
 });

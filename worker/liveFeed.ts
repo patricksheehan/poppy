@@ -2,7 +2,10 @@
 // timetables that scripts/timetables.ts makes. Together they give what Transitland would for
 // a stop, so that nobody has to wait for it.
 import { stationId } from '../core/stations.ts';
-import type { StopTable } from './timetable.ts';
+import { BAY_AREA_FEED } from '../core/stopNames.ts';
+import { distanceMeters } from '../core/transitland.ts';
+import type { LatLon } from '../core/types.ts';
+import type { BusStops, Place, StopTable } from './timetable.ts';
 
 /** GTFS Realtime TripUpdates of every agency (RG). Transitland uses the same. */
 export const FEED_511 = 'https://api.511.org/transit/TripUpdates?agency=RG';
@@ -67,6 +70,21 @@ export function departuresFrom(stopId: string, table: StopTable, days: number[],
   });
   const stop = fill(stopId, table);
   return due >= 2 && !isKnown ? undefined : { stops: [stop] };
+}
+
+/** The bus stops within `radius` meters, in the form in which Transitland gives them. */
+export function busStopsNear({ stops, stations }: BusStops, here: LatLon, radius: number): any[] {
+  const place = (id: string, [name, lat, lon]: Place) => ({
+    id: stationId(id), stop_id: id, stop_name: name, geometry: { coordinates: [lon, lat] },
+  });
+  return stops
+    .filter(([, , lat, lon]) => distanceMeters(here, { lat, lon }) <= radius)
+    .map(([id, name, lat, lon, routes, station]) => ({
+      ...place(id, [name, lat, lon]),
+      parent: !station ? undefined : place(station, stations[station]),
+      feed_version: { feed: { onestop_id: BAY_AREA_FEED } },
+      route_stops: routes.map((route) => ({ route: { id: route, mode: 'bus' } })),
+    }));
 }
 
 /** Reads the protocol buffer, which takes about 15 ms. Throws if it is something else. */

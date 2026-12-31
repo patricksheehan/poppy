@@ -122,7 +122,7 @@ In between, when Transitland no longer knows a station in the list, Poppy looks 
 
 ### Live times without waiting
 
-With an `API_KEY_511`, the server gets 511's live times for the whole Bay Area every 60 seconds, while it has had visitors in the last day. It is published with the timetables of all stops for the next 10 days, which `scripts/timetables.ts` makes. So it answers without asking anyone, except where bus stops are, which it asks Transitland. `/status` says how old the live times are, as `feedAgeSeconds`.
+With an `API_KEY_511`, the server gets 511's live times for the whole Bay Area every 60 seconds, while it has had visitors in the last day. It is published with the timetables of all stops for the next 10 days, which `scripts/timetables.ts` makes. It also has a list of all bus stops. So it answers without asking anyone. `/status` says how old the live times are, as `feedAgeSeconds`.
 
 `.github/workflows/server.yml` makes the timetables again each day and publishes the server. When 511 fails, or an agency has just changed its timetable, or without that key, the server asks Transitland for times.
 

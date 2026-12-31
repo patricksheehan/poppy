@@ -17,6 +17,16 @@ export interface StopTable {
   children?: Record<string, StopTable>;
 }
 
+/** Every place where a bus can be boarded, in bus.json. */
+export interface BusStops {
+  stops: BusStop[];
+  /** The stations that some of them are part of. */
+  stations: Record<string, Place>;
+}
+
+export type Place = [name: string, lat: number, lon: number];
+export type BusStop = [stopId: string, ...Place, routes: string[], station: string | null | undefined];
+
 /** Enough that each is small. Cloudflare takes up to 20,000. */
 export const FILES = 2000;
 

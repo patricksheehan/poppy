@@ -4,7 +4,8 @@
 import { createReadStream, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { fileOf, FILES, type StopTable, type TimetableFile } from '../worker/timetable.ts';
+import { modeOf } from '../core/transitland.ts';
+import { type BusStops, fileOf, FILES, type Place, type StopTable, type TimetableFile } from '../worker/timetable.ts';
 
 const DAYS = 10; // so that a few failures to update this do not matter
 const [from, to] = process.argv.slice(2);
@@ -72,9 +73,11 @@ for await (const get of rows('trips.txt')) {
 
 const tables = new Map<string, { table: StopTable; lines: Map<string, number>; services: Map<string, number> }>();
 const parents = new Map<string, string>();
+const places = new Map<string, Place>();
 for await (const get of rows('stops.txt')) {
   if (!['', '0', '1'].includes(get('location_type'))) continue; // entrances and such
   tables.set(get('stop_id'), { table: { lines: [], services: [], trips: [] }, lines: new Map(), services: new Map() });
+  places.set(get('stop_id'), [get('stop_name'), Number(Number(get('stop_lat')).toFixed(5)), Number(Number(get('stop_lon')).toFixed(5))]);
   if (get('parent_station')) parents.set(get('stop_id'), get('parent_station'));
 }
 
@@ -138,6 +141,14 @@ for (const [id, parent] of parents) {
   const own = tables.get(id);
   if (station && own) (station.children ??= {})[id] = own.table;
 }
+const bus: BusStops = { stops: [], stations: {} };
+for (const [id, { table }] of tables) {
+  const lines = new Set(table.lines.filter(([type]) => modeOf(type) === 'bus').map((line) => line[6]));
+  if (lines.size === 0) continue;
+  const station = parents.get(id);
+  if (station) bus.stations[station] = places.get(station)!;
+  bus.stops.push([id, ...places.get(id)!, [...lines], station]);
+}
 // A broken file could otherwise replace a good one, and the server would show no departures.
 for (const agency of ['SF:', 'BA:', 'AC:', 'CT:']) { // Muni, BART, AC Transit, Caltrain
   if (![...trips.keys()].some((id) => id.startsWith(agency))) throw new Error(`No trips of ${agency}`);
@@ -152,4 +163,5 @@ files.forEach((file, i) => {
   size += text.length;
   writeFileSync(join(to, `${i}.json`), text);
 });
-console.log(`${tables.size} stops, ${departures} departures, ${Math.round(size / 1e6)} MB in ${FILES} files, from ${dates[0]} to ${dates.at(-1)}`);
+writeFileSync(join(to, 'bus.json'), JSON.stringify(bus));
+console.log(`${tables.size} stops, ${bus.stops.length} of them for buses, ${departures} departures, ${Math.round(size / 1e6)} MB in ${FILES} files, from ${dates[0]} to ${dates.at(-1)}`);

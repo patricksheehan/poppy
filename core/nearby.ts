@@ -45,10 +45,10 @@ export function createNearbyLoader(
       if (entry && entry.wanted >= wanted && distanceMeters(entry.at, here) <= REUSE_WITHIN_METERS) {
         return await loadStops(entry.stops.slice(0, wanted));
       }
-      const listed = findKnownStops(here, mode, wanted);
-      if (listed) return await loadFirst(mode, here, wanted, listed);
+      const stops = findKnownStops(here, mode, wanted) ?? (await findStops(here, mode, access, wanted));
+      return await loadFirst(mode, here, wanted, stops);
     } catch (e) {
-      // The list is out of date here, so ask for the stops instead.
+      // The list, or the server's own of bus stops, is out of date here. Ask for the stops instead.
       if (!(e instanceof GoneError)) throw e;
     }
     return loadFirst(mode, here, wanted, await findStops(here, mode, access, wanted));

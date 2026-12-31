@@ -6,12 +6,12 @@
 import { toRows } from '../core/departures.ts';
 import { createNearbyLoader } from '../core/nearby.ts';
 import { STATIONS } from '../core/stationList.ts';
-import { isEncodedStationId, stationId } from '../core/stations.ts';
+import { hasEveryStation, isEncodedStationId, stationId } from '../core/stations.ts';
 import { BAY_AREA_FEED } from '../core/stopNames.ts';
-import { findKnownStops, type LeftOut, type StopGroup } from '../core/transitland.ts';
+import { findKnownStops, type LeftOut, ROUTE_TYPES, type StopGroup } from '../core/transitland.ts';
 import { MODES, type LatLon, type Mode } from '../core/types.ts';
-import { departuresFrom, FEED_511, readFeed, type Live } from './liveFeed.ts';
-import { fileOf, type TimetableFile } from './timetable.ts';
+import { busStopsNear, departuresFrom, FEED_511, readFeed, type Live } from './liveFeed.ts';
+import { type BusStops, fileOf, type TimetableFile } from './timetable.ts';
 
 export interface Env {
   TRANSITLAND_API_KEY: string;
@@ -224,7 +224,7 @@ export class TransitCache {
   private storage: DurableObjectStorage;
   private env: Env;
   private pending = new Map<string, Promise<Answer>>();
-  private files = new Map<number, Promise<TimetableFile>>();
+  private files = new Map<string, Promise<any>>();
   private spending?: Promise<Spending | undefined>;
   private month?: Promise<Month>;
   /** Listed stations that Transitland did not have, since this instance started. */
@@ -264,7 +264,8 @@ export class TransitCache {
     let busy = false;
     const { stations: leftOut } = await this.loadLeftOut();
     /** GTFS stop_ids by Transitland's ids. */
-    const stopIds = new Map(STATION_IDS);
+    const stopIds = new Map(LISTED);
+    let busStopsAreRight = true;
     const leftOutBefore = JSON.stringify([...leftOut]);
     const load = createNearbyLoader({
       request: async (path, params) => {
@@ -274,6 +275,16 @@ export class TransitCache {
         if (known) {
           updatedAt = Math.min(updatedAt, known.fetchedAt);
           return known.json;
+        }
+        if (path === '/stops' && params.served_by_route_types === BUS_TYPES && busStopsAreRight && this.usesFeed && hasEveryStation(here)) {
+          const all = await this.loadFile<BusStops>('bus');
+          const stops = all && busStopsNear(all, here, Number(params.radius));
+          if (stops?.length) { // or else there may be another agency
+            for (const { stop_id, parent } of stops) {
+              for (const id of [stop_id, parent?.stop_id]) if (id) stopIds.set(stationId(id), id);
+            }
+            return { stops };
+          }
         }
         const lookup = parseLookup(new URL(`https://cache${path}?${new URLSearchParams(params)}`));
         if (!lookup) throw new Error('Not found');
@@ -288,7 +299,10 @@ export class TransitCache {
         if (path !== '/stops') updatedAt = Math.min(updatedAt, fetchedAt ?? updatedAt);
         return json;
       },
-    }, (id) => this.gone.add(id), leftOut);
+    }, (id) => {
+      if (LISTED.has(id)) this.gone.add(id);
+      else busStopsAreRight = false; // Transitland is asked for them next
+    }, leftOut);
     try {
       const now = Date.now();
       const modes = (await load(here, wanted, stopsEach)).map(({ mode, stop, departures, others, error }) => ({
@@ -317,28 +331,28 @@ export class TransitCache {
   /** From the live feed and the timetable, so without waiting for Transitland. */
   private async fromFeed(stopId: string): Promise<{ json: any; fetchedAt: number } | undefined> {
     const now = Date.now();
-    const [feed, file] = await Promise.all([this.loadFeed(), this.loadFile(fileOf(stopId)), this.keepFeed()]);
+    const [feed, file] = await Promise.all([this.loadFeed(), this.loadFile<TimetableFile>(`${fileOf(stopId)}`), this.keepFeed()]);
     const table = file?.stops[stopId];
     if (!feed || !table || now - feed.fetchedAt > FEED_USABLE_MS) return undefined;
     const json = departuresFrom(stopId, table, file.days, feed.live, now);
     return json && { json, fetchedAt: feed.fetchedAt };
   }
 
-  private async loadFile(number: number): Promise<TimetableFile | undefined> {
-    let file = this.files.get(number);
+  private async loadFile<T>(name: string): Promise<T | undefined> {
+    let file = this.files.get(name);
     if (!file) {
-      file = this.env.TIMETABLES!.fetch(`https://timetables/${number}.json`).then((response) => {
-        if (!response.ok) throw new Error(`No timetable file ${number}`);
-        return response.json<TimetableFile>();
+      file = this.env.TIMETABLES!.fetch(`https://timetables/${name}.json`).then((response) => {
+        if (!response.ok) throw new Error(`No file ${name}.json`);
+        return response.json();
       });
       if (this.files.size >= FILES_KEPT) this.files.delete(this.files.keys().next().value!);
-      this.files.set(number, file);
+      this.files.set(name, file);
     }
     try {
       return await file;
     } catch (e) {
       console.error(e);
-      this.files.delete(number);
+      this.files.delete(name);
       return undefined;
     }
   }
@@ -532,6 +546,8 @@ export class TransitCache {
 
 const STATION_IDS = STATIONS.flatMap(([id, , , , lines]) => [id, ...Object.values(lines).flatMap(([, platforms]) => platforms)])
   .map((id): [string, string] => [stationId(id), id]);
+const LISTED = new Map(STATION_IDS);
+const BUS_TYPES = ROUTE_TYPES.bus.join(',');
 const MONTH = 'month';
 const LEFT_OUT = 'leftOut';
 const FEED = 'feed';

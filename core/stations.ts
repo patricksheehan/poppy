@@ -21,14 +21,11 @@ export function hasEveryStation({ lat, lon }: LatLon): boolean {
 /** Unlike Transitland's own ids, these stay the same when an agency changes its timetable. */
 export const stationId = (stopId: string) => `${BAY_AREA_FEED}:${stopId}`;
 
-const encodedIds = new Set(
-  STATIONS.flatMap(([id, , , , lines]) => [id, ...Object.values(lines).flatMap(([, platforms]) => platforms)])
-    .map((id) => encodeURIComponent(stationId(id))),
-);
+const encodedId = new RegExp(`^${encodeURIComponent(stationId(''))}(?:[\\w.~!*'()-]|%(?:26|2B|3A|40)){1,100}$`);
 
-/** Whether this is the id of a station or platform in the list, as it stands in an address. */
+/** Whether this can be what stationId gives, as it stands in an address. */
 export function isEncodedStationId(id: string): boolean {
-  return encodedIds.has(id);
+  return encodedId.test(id);
 }
 
 /** Every station of `mode`, in the form in which Transitland gives stops. */
