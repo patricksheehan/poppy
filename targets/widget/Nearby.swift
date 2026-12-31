@@ -108,6 +108,8 @@ struct Settings: Decodable {
 struct Saved: Codable {
     /// How long to count down from one answer. After this it is too old to trust.
     static let usableSeconds = 3600.0
+    /// The stops stay useful for much longer than their times.
+    private static let stopsUsableSeconds = 7 * 86_400.0
 
     var nearby: Nearby
     var date: Date
@@ -116,17 +118,19 @@ struct Saved: Codable {
 
     private static let key = "nearby"
 
-    /// The usable answers for this place, newest first.
+    /// The answers for this place whose stops are usable, newest first.
     private static func recent(place: Place?) -> [Saved] {
         let all = UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([Saved].self, from: $0) } ?? []
         return all
-            .filter { $0.place == place && $0.date.addingTimeInterval(usableSeconds) > .now }
+            .filter { $0.place == place && $0.date.addingTimeInterval(stopsUsableSeconds) > .now }
             .sorted { $0.date > $1.date }
     }
 
-    /// The newest answer that has all of `modes`.
+    /// The newest answer that has all of `modes`, if its times are usable.
     static func load(place: Place?, modes: [Mode]) -> Saved? {
-        guard var saved = recent(place: place).first(where: { Set(modes).isSubset(of: $0.modes) }) else { return nil }
+        guard var saved = recent(place: place).first(where: { Set(modes).isSubset(of: $0.modes) }),
+              saved.date.addingTimeInterval(usableSeconds) > .now
+        else { return nil }
         saved.nearby.modes.removeAll { !modes.contains($0.mode) }
         return saved
     }

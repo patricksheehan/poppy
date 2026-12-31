@@ -25,19 +25,24 @@ struct WidgetContent: View {
                     .animation(.easeInOut(duration: 0.9), value: dim)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 buttons(Text("Loading"))
+            case let .stops(stops):
+                stopNames(stops)
+                    .invalidatableContent()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                buttons(small ? Text("Refresh") : nil)
             case let .message(text):
                 Text(text)
                     .font(.system(size: small ? 12 : 14, design: .monospaced))
                     .foregroundStyle(textColor)
                     .minimumScaleFactor(0.7)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                buttons(Text("Refresh"))
+                buttons(small ? Text("Refresh") : nil)
             }
         }
     }
 
     /// The small widget has no room for the modes, and just follows the choice.
-    private func buttons(_ label: Text) -> some View {
+    private func buttons(_ label: Text?) -> some View {
         HStack(spacing: 6) {
             if !small {
                 ForEach(entry.choice.available, id: \.self) { mode in
@@ -64,7 +69,7 @@ struct WidgetContent: View {
         .accessibilityAddTraits(mode == selected ? .isSelected : [])
     }
 
-    private func refreshButton(_ label: Text) -> some View {
+    private func refreshButton(_ label: Text?) -> some View {
         Button(intent: RefreshIntent()) {
             HStack(spacing: 4) {
                 label
@@ -77,6 +82,25 @@ struct WidgetContent: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Refresh departures")
+    }
+
+    /// As many stops as fit above the hint. The small widget's hint takes two lines.
+    private func stopNames(_ stops: [NearbyMode]) -> some View {
+        GeometryReader { space in
+            let line = ListLayout.lineHeight + ListLayout.lineSpacing
+            let hint = small ? 28.0 : 16.0
+            let fit = max(1, Int((space.size.height - hint) / line))
+            VStack(alignment: .leading, spacing: ListLayout.lineSpacing) {
+                ForEach(Array(stops.prefix(fit).enumerated()), id: \.offset) { _, stop in
+                    StopName(mode: stop, icon: true).frame(height: ListLayout.lineHeight)
+                }
+                Text(Provider.refreshPrompt)
+                    .font(.system(size: small ? 11 : 13, design: .monospaced))
+                    .foregroundStyle(textColor)
+                    .minimumScaleFactor(0.7)
+                    .frame(height: hint, alignment: .topLeading)
+            }
+        }
     }
 
     /// Shows as much as fits: stop names when there is room, and at least one line per stop.

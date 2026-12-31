@@ -6,6 +6,8 @@ struct Entry: TimelineEntry {
         case departures([NearbyMode], updated: Date)
         /// Stops whose lines and times are still to come. `dim` alternates, to make them pulse.
         case loading([NearbyMode], dim: Bool)
+        /// Stops without recent times, and a hint to refresh.
+        case stops([NearbyMode])
         case message(String)
     }
 
@@ -24,13 +26,15 @@ struct Problem: Error {
 }
 
 struct Provider: AppIntentTimelineProvider {
-    /// Each refresh costs about 7 requests of the server's monthly quota.
-    /// iOS never says when the widget is looked at, so ask often. It allows about
-    /// 40 to 70 refreshes a day, and more for widgets that are seen more.
-    private static let refreshMinutes = 15.0
+    /// When to refresh each day, in local time: before the usual trips to and from work.
+    /// iOS never says when the widget is looked at, so this is mainly to know the stops by then,
+    /// and the refresh button gets the times. iOS also reloads widgets that use location after
+    /// a significant move. Each refresh costs about 7 requests of the server's monthly quota.
+    private static let refreshHours = [7, 16]
     private static let retryMinutes = 10.0
-    /// Shown whenever there is nothing recent to show, whatever the reason.
-    private static let refreshPrompt = "Tap refresh to get new times."
+    /// After this, a lack of departures only means that the last answer has run out.
+    private static let emptyIsTrueSeconds = 600.0
+    static let refreshPrompt = "Tap refresh to get new times."
 
     func placeholder(in context: Context) -> Entry { .sample(at: .now) }
 
@@ -60,17 +64,28 @@ struct Provider: AppIntentTimelineProvider {
             let nearby = try await fetch(modes, stopsEach: stopsEach, settings)
             let saved = Saved(nearby: nearby, date: nearby.updated, place: settings.place, modes: modes)
             saved.store()
-            return Timeline(entries: countdown(saved, choice), policy: .after(.now.addingTimeInterval(Self.refreshMinutes * 60)))
+            return Timeline(entries: countdown(saved, choice, stopsEach), policy: .after(Self.nextRefresh()))
         } catch {
+            let retry = TimelineReloadPolicy.after(.now.addingTimeInterval(Self.retryMinutes * 60))
             if let saved = Saved.load(place: settings.place, modes: modes) {
-                return Timeline(entries: countdown(saved, choice), policy: .after(.now.addingTimeInterval(Self.retryMinutes * 60)))
+                return Timeline(entries: countdown(saved, choice, stopsEach), policy: retry)
             }
-            let text = (error as? Problem)?.text ?? Self.refreshPrompt
-            return Timeline(
-                entries: [Entry(date: .now, choice: choice, content: .message(text))],
-                policy: .after(.now.addingTimeInterval(Self.retryMinutes * 60))
-            )
+            let content = (error as? Problem).map { .message($0.text) } ?? Self.withoutTimes(choice, settings.place, stopsEach)
+            return Timeline(entries: [Entry(date: .now, choice: choice, content: content)], policy: retry)
         }
+    }
+
+    private static func nextRefresh() -> Date {
+        let next = refreshHours.compactMap {
+            Calendar.current.nextDate(after: .now, matching: DateComponents(hour: $0, minute: 0), matchingPolicy: .nextTime)
+        }.min() ?? .now.addingTimeInterval(12 * 3600)
+        return next.addingTimeInterval(.random(in: 0..<1200)) // so that widgets do not all ask at once
+    }
+
+    /// The stops, if any are known, with a hint to refresh.
+    private static func withoutTimes(_ choice: Choice, _ place: Place?, _ stopsEach: Int) -> Entry.Content {
+        let stops = Saved.expectedStops(place: place, modes: choice.shown, stopsEach: stopsEach).filter { $0.stop != nil }
+        return stops.isEmpty ? .message(refreshPrompt) : .stops(stops)
     }
 
     /// How many stops of each mode fit. The server gives at most 4.
@@ -82,7 +97,8 @@ struct Provider: AppIntentTimelineProvider {
     private func loadingTimeline(in context: Context) -> Timeline<Entry> {
         let choice = Choice.load()
         let place = Settings.load().place
-        let stops = Saved.expectedStops(place: place, modes: choice.shown, stopsEach: Self.stopsEach(choice, context.family))
+        let stopsEach = Self.stopsEach(choice, context.family)
+        let stops = Saved.expectedStops(place: place, modes: choice.shown, stopsEach: stopsEach)
         let now = Date.now
         let pulses = 15
         var entries = (0..<pulses).map { second in
@@ -91,19 +107,23 @@ struct Provider: AppIntentTimelineProvider {
         // If the times still have not come, show the last ones instead of loading forever.
         let end = now.addingTimeInterval(Double(pulses))
         if let saved = Saved.load(place: place, modes: choice.shown) {
-            entries += countdown(saved, choice, from: end)
+            entries += countdown(saved, choice, stopsEach, from: end)
         } else {
-            entries.append(Entry(date: end, choice: choice, content: .message(Self.refreshPrompt)))
+            entries.append(Entry(date: end, choice: choice, content: Self.withoutTimes(choice, place, stopsEach)))
         }
         return Timeline(entries: entries, policy: .after(now.addingTimeInterval(2)))
     }
 
     /// One entry a minute, so the countdown runs without asking the server again.
-    private func countdown(_ saved: Saved, _ choice: Choice, from start: Date = .now) -> [Entry] {
+    private func countdown(_ saved: Saved, _ choice: Choice, _ stopsEach: Int, from start: Date = .now) -> [Entry] {
         let end = saved.date.addingTimeInterval(Saved.usableSeconds)
         let timetable = choice.timetable ?? false
+        let withoutTimes = Self.withoutTimes(choice, saved.place, stopsEach)
         var entries = stride(from: start, to: end, by: 60).map { date in
             let modes = saved.nearby.upcoming(at: date, timetable: timetable)
+            if modes.isEmpty, date.timeIntervalSince(saved.date) > Self.emptyIsTrueSeconds {
+                return Entry(date: date, choice: choice, content: withoutTimes)
+            }
             let onlyScheduled = modes.isEmpty && !timetable && !saved.nearby.upcoming(at: date, timetable: true).isEmpty
             return Entry(date: date, choice: choice, content: modes.isEmpty
                 ? .message(onlyScheduled
@@ -111,7 +131,7 @@ struct Provider: AppIntentTimelineProvider {
                     : "No departures nearby in the next 2 hours.")
                 : .departures(modes, updated: saved.date))
         }
-        entries.append(Entry(date: max(start, end), choice: choice, content: .message(Self.refreshPrompt)))
+        entries.append(Entry(date: max(start, end), choice: choice, content: withoutTimes))
         return entries
     }
 
