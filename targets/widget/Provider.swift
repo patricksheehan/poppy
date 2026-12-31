@@ -79,10 +79,9 @@ struct Provider: AppIntentTimelineProvider {
         return next.addingTimeInterval(.random(in: 0..<1200)) // so that widgets do not all ask at once
     }
 
-    /// How many stops of each mode fit. The server gives at most 6, and only 1 when asked for several modes.
+    /// How many stops of each mode fit. The server gives at most 4.
     fileprivate static func stopsEach(_ choice: Choice, _ family: WidgetFamily) -> Int {
-        if choice.selected == nil { return 1 }
-        return family.isExtraLarge ? 6 : family == .systemLarge ? 4 : 2
+        choice.selected == nil ? 1 : family == .systemLarge || family.isExtraLarge ? 4 : 2
     }
 
     /// One entry a minute, so the countdown runs without asking the server again.

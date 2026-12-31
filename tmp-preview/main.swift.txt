@@ -13,7 +13,7 @@ struct Shot: View {
     if which.hasPrefix("one") {
       choice.toggle(.bus)
       let bus = modes.first { $0.mode == .bus }!
-      content = .departures((0..<6).map { i in var b = bus; b.stop!.name = "Bus stop \(i + 1)"; return b }, updated: now)
+      content = .departures((0..<4).map { i in var b = bus; b.stop!.name = "Bus stop \(i + 1)"; return b }, updated: now)
     }
     if which == "poppy" { content = .poppy }
     let size = which.hasSuffix("small") ? CGSize(width: 320, height: 500) : which == "large" ? CGSize(width: 364, height: 382) : CGSize(width: 364, height: 590)

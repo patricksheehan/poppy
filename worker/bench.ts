@@ -7,7 +7,7 @@
 //   npm run bench -- --live --feed   as when the server has an API_KEY_511: see liveFeed.ts.
 //                                    Needs the files that scripts/timetables.ts makes
 //
-// Also: --place Powell, --mode bus, --stops 4 (as the large widget; 6 for extra-large), --runs 5, and --delay 300, which replays
+// Also: --place Powell, --mode bus, --stops 4 (as the large widget), --runs 5, and --delay 300, which replays
 // with every answer taking 300 ms, to compare only how many must wait for each other.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
