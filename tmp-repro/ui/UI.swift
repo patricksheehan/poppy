@@ -32,8 +32,7 @@ final class UI: XCTestCase {
     tap(["Add Widget"], name + "-add")
     sleep(3); shot(name + "-added")
     let done = sb.buttons["Done"]; if done.exists { done.tap() } else { XCUIDevice.shared.press(.home) }
-    sleep(15); shot(name + "-15s"); sleep(45); shot(name + "-final")
-    print("TREE \(name)-final\n" + sb.debugDescription)
+    sleep(60); shot(name + "-final")
   }
   func testLarge() { add(2, "large") }
   func testXL() { add(3, "xl") }

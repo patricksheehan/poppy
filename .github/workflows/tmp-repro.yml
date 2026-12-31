@@ -5,6 +5,16 @@ jobs:
   repro:
     runs-on: xcode-27
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { variant: base, test: testLarge }
+          - { variant: base, test: testXL }
+          - { variant: half, test: testXL }
+          - { variant: noimages, test: testXL }
+          - { variant: nobuttons, test: testXL }
+    env: { VARIANT: '${{ matrix.variant }}', TEST: '${{ matrix.test }}' }
     steps:
       - uses: actions/checkout@v4
       - run: bash tmp-repro/run.sh
