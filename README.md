@@ -141,6 +141,28 @@ When the live check, the quota check, the station list or CI on `main` fails, `a
 
 Run `npm test` and `npm run typecheck` to check changes.
 
+### Making the widget faster
+
+**Times, on your computer.** `npm run bench` runs the server's code with nothing cached, at 8 places in San Francisco, as the medium widget does for light rail. It needs `TRANSITLAND_API_KEY` in `.env`.
+
+1. Run `npm run bench -- --record` once. It keeps Transitland's answers and how long they took, for about 60 requests.
+2. Change the code and run `npm run bench`. It replays them, so it costs nothing and only your change makes a difference.
+3. Confirm with `npm run bench -- --live`, for about 40 requests.
+
+`worker/bench.ts` lists the other options, such as `--mode bus`.
+
+**Everything, on an iPhone.** Only debug builds (`npx expo run:ios --device`) show how long the last load took, at the bottom of the widget:
+
+```
+wait 0.06 loc 1.80 net 0.91 = 2.77s med 2.60/5
+```
+
+That is the seconds from the press until iOS started the load, to find the location, and to hear from the server, then the total, and the median of the last 5 presses of that kind. Drawing it afterwards is not counted. It stays for a minute, even if iOS loads the widget again.
+
+- To time finding the location afresh, hold the widget, choose Edit Widget and turn on Ignore known location. `loc` then says `newloc`. If it is 3 seconds, it gave up and used the last known one. The simulator finds its location at once, so this needs a real iPhone.
+- `(cached)` means that the server already had the times. It keeps them for 45 seconds, so wait that long between tries.
+- Turn on WidgetKit Developer Mode in Settings > Developer, so that iOS does not limit refreshes.
+
 ## Contributing
 
 Improvements are welcome, especially an Android widget and drivers for other LED displays.

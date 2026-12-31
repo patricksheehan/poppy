@@ -14,10 +14,15 @@ struct PoppyWidget: Widget {
     }
 }
 
-/// Has nothing to edit, because the buttons and the app do that. It keeps its old name
+/// Has nothing to edit, except in debug builds, because the buttons and the app do that. It keeps its old name
 /// so that widgets already on people's Home Screens still work.
 struct ModesIntent: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Departures"
+
+    #if DEBUG
+    /// For timing a load as if the device had not been located lately. Under Edit Widget.
+    @Parameter(title: "Ignore known location", default: false) var ignoresKnownLocation: Bool
+    #endif
 }
 
 /// Shows only one mode, or all of them again.
@@ -40,6 +45,7 @@ struct ToggleModeIntent: AppIntent {
             choice.toggle(mode)
             choice.save()
             Loading.pressed()
+            Timing.pressed()
             // The others share the choice. For this widget it adds to the reload that iOS does
             // after any press, which makes the two timelines that Loading needs.
             WidgetCenter.shared.reloadAllTimelines()
@@ -55,6 +61,7 @@ struct RefreshIntent: AppIntent {
 
     func perform() async throws -> some IntentResult {
         Loading.refreshPressed()
+        Timing.pressed()
         return .result()
     }
 }
