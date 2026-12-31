@@ -403,6 +403,7 @@ function StopSection({ nearby, now, loading, showIcon, timetable }: StopSectionP
       {rows.map((row) => (
         <DepartureRow key={row.key} row={row} now={now} />
       ))}
+      {/* The iOS widget says the same, in targets/widget/Nearby.swift. */}
       {rows.length === 0 && (
         <Text style={[text, styles.empty]}>
           {pending

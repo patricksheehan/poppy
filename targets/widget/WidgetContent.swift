@@ -96,8 +96,8 @@ struct WidgetContent: View {
     private func departures(_ modes: [NearbyMode]) -> some View {
         GeometryReader { space in
             list(modes, layout: entry.choice.selected == nil
-                ? .best(for: modes, height: space.size.height, stopNames: !small)
-                : .oneMode(modes, height: space.size.height))
+                ? .best(for: modes, size: space.size, stopNames: !small)
+                : .oneMode(modes, size: space.size))
         }
     }
 
@@ -107,26 +107,36 @@ struct WidgetContent: View {
                 let (mode, rows) = item
                 VStack(alignment: .leading, spacing: ListLayout.lineSpacing) {
                     if layout.stopNames { StopName(mode: mode, icon: small || entry.choice.selected == nil).frame(height: ListLayout.lineHeight) }
-                    ForEach(0..<rows, id: \.self) { index in
-                        HStack(spacing: 6) {
-                            if !layout.stopNames {
-                                ModeIcon(mode: mode.mode).opacity(index == 0 ? 1 : 0)
-                            }
-                            if index < mode.rows.count {
+                    if mode.rows.isEmpty {
+                        note(mode, lines: rows, layout: layout)
+                    } else {
+                        ForEach(0..<rows, id: \.self) { index in
+                            HStack(spacing: 6) {
+                                if !layout.stopNames {
+                                    ModeIcon(mode: mode.mode).opacity(index == 0 ? 1 : 0)
+                                }
                                 RowView(row: mode.rows[index], now: entry.date, small: small)
-                            } else {
-                                Text(entry.choice.timetable == true ? "No scheduled times" : "No live times")
-                                    .font(.system(size: 13, design: .monospaced))
-                                    .foregroundStyle(textColor.opacity(0.7))
-                                    .lineLimit(1)
-                                Spacer(minLength: 0)
                             }
+                            .frame(height: ListLayout.lineHeight)
                         }
-                        .frame(height: ListLayout.lineHeight)
                     }
                 }
             }
         }
+    }
+
+    /// In place of a stop's rows when it has none.
+    private func note(_ mode: NearbyMode, lines: Int, layout: ListLayout) -> some View {
+        HStack(alignment: lines > 1 ? .top : .center, spacing: 6) {
+            if !layout.stopNames { ModeIcon(mode: mode.mode) }
+            Text(lines >= layout.noteLines(mode) ? mode.note : mode.shortNote)
+                .font(.system(size: 13, design: .monospaced))
+                .foregroundStyle(textColor.opacity(0.7))
+                .lineLimit(lines)
+                .minimumScaleFactor(0.7)
+            Spacer(minLength: 0)
+        }
+        .frame(height: Double(lines) * (ListLayout.lineHeight + ListLayout.lineSpacing) - ListLayout.lineSpacing, alignment: .top)
     }
 }
 
@@ -136,16 +146,41 @@ private struct ListLayout {
     static let lineHeight = 16.0
     static let lineSpacing = 2.0
 
-    /// How many rows each stop shows, of which one is a note if it has no times. Stops after
+    /// How many rows each stop shows, or lines of its note if it has no times. Stops after
     /// the last of these are left out.
     var rows: [Int]
     var stopNames: Bool
+    var width: Double
 
     var modeSpacing: Double { stopNames ? 8 : 5 }
 
-    static func best(for modes: [NearbyMode], height: Double, stopNames: Bool) -> ListLayout {
+    /// How many lines the whole note of a stop without times takes.
+    func noteLines(_ mode: NearbyMode) -> Int {
+        // A character is about 0.62 as wide as the font's size. An icon takes 26 beside the note.
+        let perLine = Int((width - (stopNames ? 0 : 26)) / (13 * 0.62))
+        var lines = 1
+        var used = 0
+        for word in mode.note.split(separator: " ") {
+            if used > 0, used + 1 + word.count > perLine {
+                lines += 1
+                used = word.count
+            } else {
+                used += (used > 0 ? 1 : 0) + word.count
+            }
+        }
+        return lines
+    }
+
+    static func best(for modes: [NearbyMode], size: CGSize, stopNames: Bool) -> ListLayout {
+        let height = size.height
         func layout(_ most: Int, _ stopNames: Bool) -> ListLayout {
-            ListLayout(rows: modes.map { min(most, max(1, $0.rows.count)) }, stopNames: stopNames)
+            var layout = ListLayout(rows: [], stopNames: stopNames, width: size.width)
+            layout.rows = modes.map { mode in
+                if !mode.rows.isEmpty { return min(most, mode.rows.count) }
+                let lines = layout.noteLines(mode)
+                return lines <= most ? lines : 1 // the short note
+            }
+            return layout
         }
         let named = stopNames ? [6, 5, 4, 3, 2].map { layout($0, true) } : []
         let plain = [3, 2].map { layout($0, false) }
@@ -153,8 +188,9 @@ private struct ListLayout {
     }
 
     /// As many stops of one mode as fit, then more rows for each in turn, nearest first.
-    static func oneMode(_ stops: [NearbyMode], height: Double) -> ListLayout {
-        var layout = ListLayout(rows: [], stopNames: true)
+    static func oneMode(_ stops: [NearbyMode], size: CGSize) -> ListLayout {
+        let height = size.height
+        var layout = ListLayout(rows: [], stopNames: true, width: size.width)
         for _ in stops {
             var next = layout
             next.rows.append(1)
@@ -164,10 +200,13 @@ private struct ListLayout {
         var added = true
         while added {
             added = false
-            for (index, rows) in layout.rows.enumerated() where rows < stops[index].rows.count {
+            for (index, rows) in layout.rows.enumerated() {
+                let stop = stops[index]
+                let wanted = stop.rows.isEmpty ? layout.noteLines(stop) : stop.rows.count
+                if rows >= wanted { continue }
                 var next = layout
-                next.rows[index] += 1
-                if next.height > height { return layout }
+                next.rows[index] = stop.rows.isEmpty ? wanted : rows + 1 // a note needs all its lines at once
+                if next.height > height { continue }
                 layout = next
                 added = true
             }
