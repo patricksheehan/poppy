@@ -98,9 +98,11 @@ struct WidgetContent: View {
     /// Shows as much as fits: stop names when there is room, and at least one line per stop.
     private func departures(_ modes: [NearbyMode]) -> some View {
         GeometryReader { space in
-            list(modes, layout: entry.choice.selected == nil
+            let layout: ListLayout = entry.choice.selected == nil
                 ? .best(for: modes, height: space.size.height, stopNames: !small, scale: textScale)
-                : .oneMode(modes, height: space.size.height, scale: textScale))
+                : .oneMode(modes, height: space.size.height, scale: textScale)
+            // The larger text is only for the extra-large size, which often has room to spare.
+            list(modes, layout: textScale > 1 ? layout.spread(over: space.size.height) : layout)
         }
     }
 
@@ -142,10 +144,13 @@ private struct ListLayout {
     /// the last of these are left out.
     var rows: [Int]
     var stopNames: Bool
+    /// Of the text.
     var scale: Double
+    /// How much further apart than usual the lines are.
+    var stretch = 1.0
 
-    var lineHeight: Double { 16 * scale }
-    var modeSpacing: Double { (stopNames ? 8 : 5) * scale }
+    var lineHeight: Double { 16 * scale * stretch }
+    var modeSpacing: Double { (stopNames ? 8 : 5) * scale * stretch }
 
     static func best(for modes: [NearbyMode], height: Double, stopNames: Bool, scale: Double) -> ListLayout {
         func layout(_ most: Int, _ stopNames: Bool) -> ListLayout {
@@ -176,6 +181,13 @@ private struct ListLayout {
                 added = true
             }
         }
+        return layout
+    }
+
+    /// With the lines further apart, up to a point, to use more of the height.
+    func spread(over height: Double) -> ListLayout {
+        var layout = self
+        layout.stretch = min(1.5, max(1, height / self.height))
         return layout
     }
 
