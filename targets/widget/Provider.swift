@@ -26,11 +26,13 @@ struct Problem: Error {
 }
 
 struct Provider: AppIntentTimelineProvider {
-    /// When to refresh each day, in local time: before the usual trips to and from work.
-    /// iOS never says when the widget is looked at, so the refresh button gets the times
-    /// when these are too old. iOS also reloads widgets that use location after
-    /// a significant move. Each refresh costs about 7 requests of the server's monthly quota.
-    private static let refreshHours = [7, 16]
+    /// The usual trips to and from work, in minutes after midnight, local time. On weekdays the widget
+    /// refreshes all through these, and at weekends only as each starts.
+    /// iOS never says when the widget is looked at, so this has recent times ready, and the refresh button
+    /// gets them otherwise. iOS also reloads widgets that use location after a significant move.
+    /// Each refresh costs about 7 requests of the server's monthly quota, which all widgets share.
+    private static let commutes = [7 * 60...9 * 60, 16 * 60...18 * 60 + 30]
+    private static let commuteRefreshMinutes = 15.0
     private static let retryMinutes = 10.0
     /// After this, a lack of departures only means that the last answer has run out.
     private static let emptyIsTrueSeconds = 600.0
@@ -73,10 +75,18 @@ struct Provider: AppIntentTimelineProvider {
     }
 
     private static func nextRefresh() -> Date {
-        let next = refreshHours.compactMap {
-            Calendar.current.nextDate(after: .now, matching: DateComponents(hour: $0, minute: 0), matchingPolicy: .nextTime)
+        let calendar = Calendar.current
+        // Counted from this refresh, so that one after a press or a move puts off the next.
+        let soon = Date.now.addingTimeInterval(commuteRefreshMinutes * 60)
+        let time = calendar.dateComponents([.hour, .minute], from: soon)
+        let minutes = (time.hour ?? 0) * 60 + (time.minute ?? 0)
+        if !calendar.isDateInWeekend(soon), commutes.contains(where: { $0.contains(minutes) }) { return soon }
+
+        let next = commutes.compactMap {
+            let start = DateComponents(hour: $0.lowerBound / 60, minute: $0.lowerBound % 60)
+            return calendar.nextDate(after: .now, matching: start, matchingPolicy: .nextTime)
         }.min() ?? .now.addingTimeInterval(12 * 3600)
-        return next.addingTimeInterval(.random(in: 0..<1200)) // so that widgets do not all ask at once
+        return next.addingTimeInterval(.random(in: 0..<300)) // so that widgets do not all ask at once
     }
 
     /// How many stops of each mode fit. The server gives at most 4.
