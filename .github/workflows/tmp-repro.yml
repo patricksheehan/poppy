@@ -9,12 +9,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { variant: base, test: testLarge }
-          - { variant: base, test: testXL }
-          - { variant: half, test: testXL }
-          - { variant: noimages, test: testXL }
-          - { variant: nobuttons, test: testXL }
-    env: { VARIANT: '${{ matrix.variant }}', TEST: '${{ matrix.test }}' }
+          - { variant: location, os: '' }
+          - { variant: bus, os: '' }
+          - { variant: lightRail, os: '' }
+          - { variant: base, os: 27-0 }
+          - { variant: base, os: 27-3 }
+    env: { VARIANT: '${{ matrix.variant }}', TEST: testXL, OS: '${{ matrix.os }}' }
     steps:
       - uses: actions/checkout@v4
       - run: bash tmp-repro/run.sh

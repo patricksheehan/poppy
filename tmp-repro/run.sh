@@ -15,11 +15,15 @@ for p in lightRail:tram subway:subway train:train bus:bus; do
   echo '{"images":[{"idiom":"universal","filename":"i.png"}],"info":{"version":1,"author":"x"}}' > A.xcassets/$i.imageset/Contents.json
 done
 xcodegen
-ID=$(xcrun simctl list devices available | grep 'iPhone 17 (' | tail -1 | grep -oE '[0-9A-F-]{36}')
+xcrun simctl list runtimes | grep iOS
+if [ -n "$OS" ]; then ID=$(xcrun simctl create t 'iPhone 17' com.apple.CoreSimulator.SimRuntime.iOS-$OS); fi
+[ -n "$ID" ] || ID=$(xcrun simctl list devices available | grep 'iPhone 17 (' | tail -1 | grep -oE '[0-9A-F-]{36}')
 xcrun simctl boot $ID; xcrun simctl bootstatus $ID >/dev/null
 xcodebuild build-for-testing -project R.xcodeproj -scheme R -destination id=$ID -derivedDataPath dd 2>&1 | grep -E "error|BUILD|FAILED" 
+xcrun simctl location $ID set 37.7650,-122.4197
 xcrun simctl install $ID dd/Build/Products/*-iphonesimulator/Poppy.app
-for i in 1 2 3; do xcrun simctl launch $ID tmp.poppy && break; sleep 15; done; sleep 60
+xcrun simctl privacy $ID grant location-always tmp.poppy
+for i in 1 2 3; do xcrun simctl launch $ID tmp.poppy && break; sleep 10; done; sleep 20
 for t in $TEST; do
   xcodebuild test-without-building -project R.xcodeproj -scheme R -destination id=$ID -derivedDataPath dd -only-testing:UITests/UI/$t 2>&1 | tail -250 | cut -c1-260
 done
