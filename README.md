@@ -28,7 +28,7 @@ It shows only live times. To see the timetable instead, tap the info icon and sw
 
 If you do not share your location, you can enter an address instead. To change it later, tap the info icon at the bottom. [Photon](https://photon.komoot.io), a free public service, looks it up.
 
-It opens with the stops and times it showed last, and gets new ones meanwhile. It keeps using the same location until you have moved more than 500 m, so it rarely waits for a new one.
+It opens with the stops and times it showed last, and gets new ones meanwhile. It checks your location whenever it refreshes and every 30 seconds while on screen, and looks for stops again once you have moved more than 100 m.
 
 It knows the Bay Area's BART, Muni, Caltrain and other rail stations by itself (see Station list), so those show at once.
 

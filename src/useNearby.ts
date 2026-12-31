@@ -8,10 +8,12 @@ import { whatToShow, type ModeResult } from '../core/shown.ts';
 import type { LatLon, Mode } from '../core/types.ts';
 import { SERVER_URL } from './config';
 import { demoNearby } from './demo';
-import { locate, LocationError } from './location';
+import { locate, LocationError, measure } from './location';
 import { readSaved, writeSaved } from './saved';
 
 const REFRESH_MS = 2 * 60_000;
+/** How often to see whether the device has moved. Only a move costs requests. */
+const MOVE_CHECK_MS = 30_000;
 const TICK_MS = 10_000;
 const PERMISSION_CHECK_MS = 5_000;
 
@@ -96,6 +98,16 @@ export function useNearby(
     setResults((old) => old.filter((r) => r.source === source && r.here === here));
   }, [source]);
 
+  /** Loads again if `check` finds that the device is no longer at `here`. */
+  const follow = useCallback((here: LatLon, check: () => Promise<LatLon>) => {
+    check().then((next) => {
+      const isUsed = used.current?.source === source && used.current.here === here;
+      if (next === here || !isUsed || !latestStart.current) return;
+      moveTo(next);
+      latestStart.current(true);
+    }, () => {}); // the old position has to do
+  }, [source, moveTo]);
+
   /** Shows what was on screen when the app was last used. */
   const restored = useRef<Promise<void>>(undefined);
   const restore = useCallback(async () => {
@@ -146,12 +158,7 @@ export function useNearby(
         const { here, check } = await locate(known);
         if (!isCurrent()) return; // spare the requests if replaced
         // Nothing waits for this, because a new fix can take long or never come.
-        check?.().then((next) => {
-          const isUsed = used.current?.source === source && used.current.here === here;
-          if (next === here || !isUsed || !latestStart.current) return;
-          moveTo(next);
-          latestStart.current(true);
-        }, () => {}); // the old position has to do
+        if (check) follow(here, check);
         await loadAt(here);
       }
       if (!isCurrent()) return;
@@ -175,7 +182,7 @@ export function useNearby(
         running.current = undefined;
       }
     }
-  }, [source, wantedKey, moveTo, restore]); // `modes` may be a new array with the same modes
+  }, [source, wantedKey, moveTo, follow, restore]); // `modes` may be a new array with the same modes
   const refresh = useCallback(() => start(false), [start]);
   useEffect(() => {
     latestStart.current = start;
@@ -187,6 +194,17 @@ export function useNearby(
     // Restart, because a request from before the permission may never finish.
     return onLocationAllowed(() => start(true));
   }, [demo, place, start]);
+
+  useEffect(() => {
+    if (demo || place || locationFailed) return;
+    const timer = setInterval(() => {
+      const last = used.current;
+      // A load in progress checks by itself.
+      if (AppState.currentState !== 'active' || running.current || last?.source !== source) return;
+      follow(last.here, () => measure(last.here));
+    }, MOVE_CHECK_MS);
+    return () => clearInterval(timer);
+  }, [demo, place, locationFailed, source, follow]);
 
   useEffect(() => {
     if (!locationFailed) return;

@@ -204,11 +204,11 @@ private actor Loads {
 /// Finds the device once. Must stay on the main thread, where its callbacks arrive.
 @MainActor
 final class Locator: NSObject, CLLocationManagerDelegate {
-    private static let recentSeconds = 120.0
+    private static let recentSeconds = 30.0
     /// After a mode button. A new location can take seconds, and the refresh button still gets one.
-    private static let recentSecondsInHurry = 300.0
-    /// The same stops will do until the device has moved about 500 m, so this need not be exact.
-    private static let goodEnoughMeters = 500.0
+    private static let recentSecondsInHurry = 60.0
+    /// Stops can be a short walk apart. The app has the same limit, in core/moved.ts.
+    private static let goodEnoughMeters = 100.0
     /// After this, the last known position has to do, however old.
     private static let timeoutSeconds = 3.0
 

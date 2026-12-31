@@ -1,8 +1,8 @@
 import { distanceMeters } from './transitland.ts';
 import type { LatLon } from './types.ts';
 
-/** Within this, the same stops will do. */
-export const MOVED_METERS = 500;
+/** Within this, the same stops will do. Stops can be a short walk apart, so no more than a fix may be wrong. */
+export const MOVED_METERS = 100;
 
 /**
  * The position to use after the device says it is at `fix`: still `used`, the very same

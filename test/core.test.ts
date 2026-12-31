@@ -517,11 +517,14 @@ test('station list: a new one that lacks an operator is refused', () => {
   assert.match(problemWith(STATIONS.filter(([, , , , lines]) => !lines.subway), STATIONS)!, /^BA has/);
 });
 
-test('the same position is used until the device has moved half a kilometer', () => {
+test('the same position is used until the device has moved 100 meters', () => {
   const north = (meters: number, accuracy?: number) => ({ lat: HERE.lat + meters / 111_195, lon: HERE.lon, accuracy });
-  assert.equal(settle(HERE, north(490)), HERE);
+  assert.equal(settle(HERE, north(90)), HERE);
   assert.equal(settle(HERE, north(3_000, 5_000)), HERE); // an approximate location
-  assert.deepEqual(settle(HERE, north(510, 100)), { lat: north(510).lat, lon: HERE.lon });
+  assert.deepEqual(settle(HERE, north(110, 100)), { lat: north(110).lat, lon: HERE.lon });
+  // From the stop at Duboce and Noe to Church Station.
+  const church = { lat: 37.76733, lon: -122.42932 };
+  assert.deepEqual(settle({ lat: 37.76936, lon: -122.43356 }, { ...church, accuracy: 100 }), church);
   assert.deepEqual(settle(undefined, { ...HERE, accuracy: 9_000 }), HERE);
 });
 
