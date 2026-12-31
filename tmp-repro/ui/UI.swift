@@ -16,8 +16,7 @@ final class UI: XCTestCase {
   }
   func add(_ swipes: Int, _ name: String) {
     continueAfterFailure = false
-    XCUIApplication().launch(); sleep(2)
-    XCUIDevice.shared.press(.home); sleep(2)
+        XCUIDevice.shared.press(.home); sleep(2)
     XCUIDevice.shared.press(.home); sleep(2)
     sb.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).press(forDuration: 2.5); sleep(1)
     tap(["Edit"], name + "-edit")
@@ -33,7 +32,7 @@ final class UI: XCTestCase {
     tap(["Add Widget"], name + "-add")
     sleep(3); shot(name + "-added")
     let done = sb.buttons["Done"]; if done.exists { done.tap() } else { XCUIDevice.shared.press(.home) }
-    sleep(45); shot(name + "-final")
+    sleep(15); shot(name + "-15s"); sleep(45); shot(name + "-final")
     print("TREE \(name)-final\n" + sb.debugDescription)
   }
   func testLarge() { add(2, "large") }

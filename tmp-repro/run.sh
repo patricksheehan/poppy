@@ -17,11 +17,13 @@ xcodegen
 ID=$(xcrun simctl list devices available | grep 'iPhone 17 (' | tail -1 | grep -oE '[0-9A-F-]{36}')
 xcrun simctl boot $ID; xcrun simctl bootstatus $ID >/dev/null
 xcodebuild build-for-testing -project R.xcodeproj -scheme R -destination id=$ID -derivedDataPath dd 2>&1 | grep -E "error|BUILD|FAILED" 
-for t in testLarge testXL; do
+xcrun simctl install $ID dd/Build/Products/*-iphonesimulator/Poppy.app
+for i in 1 2 3; do xcrun simctl launch $ID tmp.poppy && break; sleep 15; done; sleep 60
+for t in testXL; do
   xcodebuild test-without-building -project R.xcodeproj -scheme R -destination id=$ID -derivedDataPath dd -only-testing:UITests/UI/$t 2>&1 | tail -250 | cut -c1-260
 done
 echo LOGS
-xcrun simctl spawn $ID log show --last 12m --info --predicate '(process == "chronod" OR process == "PoppyWidget" OR process == "SpringBoard") AND (eventMessage CONTAINS[c] "tmp.poppy" OR process == "PoppyWidget" OR eventMessage CONTAINS[c] "archiv")' > /tmp/log.txt
+xcrun simctl spawn $ID log show --last 8m --info --debug --predicate '(process == "chronod" AND (eventMessage CONTAINS[c] "tmp.poppy" OR eventMessage CONTAINS[c] "archiv")) OR (process == "PoppyWidget" AND subsystem CONTAINS "chrono") OR eventMessage CONTAINS[c] "PoppyWidget"' > /tmp/log.txt
 wc -l /tmp/log.txt
-grep -iE "error|fail|too large|exceed|limit|memory|archiv|jetsam|budget|timed out|crash|invalid|too many" /tmp/log.txt | cut -c1-420 | awk '!s[substr($0,60)]++' | tail -150
-ls ~/Library/Logs/DiagnosticReports | tail
+grep -iE "ExtraLarge|archiv|error|jetsam|crash|exit|too " /tmp/log.txt | grep -v "Cache miss" | cut -c1-900 | tail -130
+ls ~/Library/Logs/DiagnosticReports | grep -i poppy
