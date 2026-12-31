@@ -38,13 +38,12 @@ export function createNearbyLoader(
 ) {
   const known = new Map<Mode, { at: LatLon; wanted: number; stops: StopGroup[] }>();
 
-  /** Up to `wanted` stops that have departures, nearest first. If none do, just the nearest. */
+  /** The nearest `wanted` stops, even those without departures. */
   async function loadMode(mode: Mode, here: LatLon, wanted: number): Promise<NearbyMode[]> {
     const entry = known.get(mode);
     try {
       if (entry && entry.wanted >= wanted && distanceMeters(entry.at, here) <= REUSE_WITHIN_METERS) {
-        const found = await loadStops(entry.stops.slice(0, wanted));
-        if (found.length > 0) return found;
+        return await loadStops(entry.stops.slice(0, wanted));
       }
       const listed = findKnownStops(here, mode, wanted);
       if (listed) return await loadFirst(mode, here, wanted, listed);
@@ -55,36 +54,25 @@ export function createNearbyLoader(
     return loadFirst(mode, here, wanted, await findStops(here, mode, access, wanted));
   }
 
-  /** Loads the first `wanted` of `stops` that have departures. */
+  /** Loads the first `wanted` of `stops`, all at once. */
   async function loadFirst(
     mode: Mode,
     here: LatLon,
     wanted: number,
     stops: StopGroup[],
   ): Promise<NearbyMode[]> {
-    // A stop may be idle, e.g. one that only night buses use. Do not try too many.
-    const left = stops.slice(0, 2 * wanted + 1);
-    const found: NearbyMode[] = [];
-    while (found.length < wanted && left.length > 0) {
-      found.push(...(await loadStops(left.splice(0, wanted - found.length))));
-    }
-    if (found.length > 0) {
-      const used = found.map((f) => f.stop!);
-      known.set(mode, { at: here, wanted, stops: used });
-      const after = stops.slice(stops.indexOf(used.at(-1)!) + 1);
-      found.at(-1)!.others = withNewLines([...used, ...after]).slice(used.length);
-      return found;
-    }
-    known.delete(mode);
-    return [{ mode, stop: stops[0], departures: [] }];
+    if (stops.length === 0) return [{ mode, departures: [] }];
+    const used = stops.slice(0, wanted);
+    const loaded = await loadStops(used);
+    known.set(mode, { at: here, wanted, stops: used });
+    loaded.at(-1)!.others = withNewLines(stops).slice(wanted);
+    return loaded;
   }
 
-  /** Leaves out those without departures. */
-  async function loadStops(stops: StopGroup[]): Promise<NearbyMode[]> {
-    const loaded = await Promise.all(
+  function loadStops(stops: StopGroup[]): Promise<NearbyMode[]> {
+    return Promise.all(
       stops.map(async (stop) => ({ mode: stop.mode, stop, departures: await loadStop(stop) })),
     );
-    return loaded.filter((l) => l.departures.length > 0);
   }
 
   async function loadStop(stop: StopGroup): Promise<Departure[]> {

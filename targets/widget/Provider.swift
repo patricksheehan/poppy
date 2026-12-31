@@ -124,14 +124,11 @@ struct Provider: AppIntentTimelineProvider {
         let withoutTimes = Self.withoutTimes(choice, saved.place, stopsEach)
         var entries = stride(from: start, to: end, by: 60).map { date in
             let modes = saved.nearby.upcoming(at: date, timetable: timetable)
-            if modes.isEmpty, date.timeIntervalSince(saved.date) > Self.emptyIsTrueSeconds {
+            if modes.allSatisfy(\.rows.isEmpty), date.timeIntervalSince(saved.date) > Self.emptyIsTrueSeconds {
                 return Entry(date: date, choice: choice, content: withoutTimes)
             }
-            let onlyScheduled = modes.isEmpty && !timetable && !saved.nearby.upcoming(at: date, timetable: true).isEmpty
             return Entry(date: date, choice: choice, content: modes.isEmpty
-                ? .message(onlyScheduled
-                    ? "No live times nearby now. You can switch to scheduled times in the app."
-                    : "No departures nearby in the next 2 hours.")
+                ? .message("No stops nearby.")
                 : .departures(modes, updated: saved.date))
         }
         entries.append(Entry(date: max(start, end), choice: choice, content: withoutTimes))

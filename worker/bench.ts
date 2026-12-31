@@ -24,8 +24,6 @@ const PLACES: [name: string, lat: number, lon: number][] = [
   ['4th & King', 37.7763, -122.3942],
   ['Taraval & 30th', 37.7423, -122.4897],
 ];
-/** Recorded as well, so that asking for more stops at once can be tried without recording again. */
-const SPARE_STOPS = 2;
 const MAX_STOPS = 6; // the server's limit
 
 interface Recording {
@@ -71,7 +69,6 @@ let asked = 0; // of Transitland itself
 if (options.record) {
   for (const [name, lat, lon] of PLACES) {
     await time(name, lat, lon, stopsEach, record);
-    await time(name, lat, lon, Math.min(MAX_STOPS, stopsEach + SPARE_STOPS), record);
   }
   mkdirSync(folder, { recursive: true });
   writeFileSync(file, JSON.stringify(recording));
@@ -132,7 +129,7 @@ async function time(
     const ms = performance.now() - start;
     problem ??= json.error ?? json.modes.find((m: any) => m.error)?.error;
     if (problem) fail(`${name}: ${problem}`);
-    return { ms, requests, rounds, stops: json.modes.flatMap((m: any) => (m.rows.length > 0 ? [m.stop.name] : [])) };
+    return { ms, requests, rounds, stops: json.modes.flatMap((m: any) => (m.stop ? [m.stop.name + (m.rows.length > 0 ? '' : ' (no times)')] : [])) };
   } finally {
     globalThis.fetch = realFetch;
     Date.now = realNow;

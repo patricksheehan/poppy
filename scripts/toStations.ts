@@ -4,13 +4,24 @@ import { modeOf } from '../core/transitland.ts';
 // The feed calls Commute.org's shuttle buses trains.
 const NOT_RAIL_AGENCIES = ['CM'];
 
+/**
+ * Muni stops that the feed has on a line but where hardly anything departs, so that they
+ * would stand in for the next real one. Last checked December 2026.
+ */
+const NOT_FOR_BOARDING = [
+  '13318', // 17th St & Noe St, F
+  '15418', // Balboa Park BART/Mezzanine Level, where trains end. San Jose & Geneva is beside it.
+  '16269', // San Jose Ave & Niagara Ave, M
+  '17869', // 47th Ave & Cutler Ave, L
+];
+
 /** Transitland's stops as stations, in an order that does not depend on theirs. */
 export function toStations(rawStops: any[]): Station[] {
   const found = new Map<string, { name: string; lat: number; lon: number; lines: Map<RailMode, { routes: Set<string>; platforms: Set<string> }> }>();
   for (const raw of rawStops) {
     const place = raw.parent ?? raw; // a station gives the departures of all its platforms
     const coordinates = place.geometry?.coordinates ?? raw.geometry?.coordinates;
-    if (!place.stop_id || !coordinates) continue;
+    if (!place.stop_id || !coordinates || NOT_FOR_BOARDING.includes(place.stop_id)) continue;
     for (const { route } of raw.route_stops ?? []) {
       const mode = modeOf(route.route_type);
       if (!mode || mode === 'bus' || NOT_RAIL_AGENCIES.includes(route.agency?.agency_id)) continue;

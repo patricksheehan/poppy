@@ -145,7 +145,7 @@ Run `npm test` and `npm run typecheck` to check changes.
 
 **Times, on your computer.** `npm run bench` runs the server's code with nothing cached, at 8 places in San Francisco, as the medium widget does for light rail. It needs `TRANSITLAND_API_KEY` in `.env`.
 
-1. Run `npm run bench -- --record` once. It keeps Transitland's answers and how long they took, for about 60 requests.
+1. Run `npm run bench -- --record` once. It keeps Transitland's answers and how long they took, for about 40 requests.
 2. Change the code and run `npm run bench`. It replays them, so it costs nothing and only your change makes a difference.
 3. Confirm with `npm run bench -- --live`, for about 40 requests.
 

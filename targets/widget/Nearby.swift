@@ -23,7 +23,8 @@ struct Nearby: Codable {
     var updated: Date { updatedAt.map { min(.now, Date(timeIntervalSince1970: $0 / 1000)) } ?? .now }
 
     /// Only live times, or with `timetable` only scheduled ones (as in core/departures.ts).
-    /// Drops departed vehicles, then the lines and stops left with none. Soonest line first.
+    /// Drops departed vehicles, then the lines left with none. Soonest line first. Keeps the
+    /// stops left with none, but not modes without a stop nearby.
     func upcoming(at date: Date, timetable: Bool) -> [NearbyMode] {
         modes.compactMap { mode in
             var mode = mode
@@ -37,7 +38,7 @@ struct Nearby: Codable {
                     return row.departures.isEmpty ? nil : row
                 }
                 .sorted { $0.departures[0].time < $1.departures[0].time }
-            return mode.rows.isEmpty ? nil : mode
+            return mode.rows.isEmpty && mode.stop == nil ? nil : mode
         }
     }
 }

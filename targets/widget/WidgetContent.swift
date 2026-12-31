@@ -126,15 +126,21 @@ struct WidgetContent: View {
                 let (mode, rows) = item
                 VStack(alignment: .leading, spacing: ListLayout.lineSpacing) {
                     if layout.stopNames { StopName(mode: mode, icon: small || entry.choice.selected == nil).frame(height: ListLayout.lineHeight) }
-                    ForEach(Array(mode.rows.prefix(rows).enumerated()), id: \.offset) { index, row in
+                    ForEach(0..<rows, id: \.self) { index in
                         HStack(spacing: 6) {
                             if !layout.stopNames {
                                 ModeIcon(mode: mode.mode).opacity(index == 0 ? 1 : 0)
                             }
                             if loading {
                                 LoadingRow(index: index)
+                            } else if index < mode.rows.count {
+                                RowView(row: mode.rows[index], now: entry.date, small: small)
                             } else {
-                                RowView(row: row, now: entry.date, small: small)
+                                Text(entry.choice.timetable == true ? "No scheduled times" : "No live times")
+                                    .font(.system(size: 13, design: .monospaced))
+                                    .foregroundStyle(textColor.opacity(0.7))
+                                    .lineLimit(1)
+                                Spacer(minLength: 0)
                             }
                         }
                         .frame(height: ListLayout.lineHeight)
@@ -151,7 +157,8 @@ private struct ListLayout {
     static let lineHeight = 16.0
     static let lineSpacing = 2.0
 
-    /// How many rows each stop shows. Stops after the last of these are left out.
+    /// How many rows each stop shows, of which one is a note if it has no times. Stops after
+    /// the last of these are left out.
     var rows: [Int]
     var stopNames: Bool
 
@@ -159,7 +166,7 @@ private struct ListLayout {
 
     static func best(for modes: [NearbyMode], height: Double, stopNames: Bool) -> ListLayout {
         func layout(_ most: Int, _ stopNames: Bool) -> ListLayout {
-            ListLayout(rows: modes.map { min(most, $0.rows.count) }, stopNames: stopNames)
+            ListLayout(rows: modes.map { min(most, max(1, $0.rows.count)) }, stopNames: stopNames)
         }
         let named = stopNames ? [6, 5, 4, 3, 2].map { layout($0, true) } : []
         let plain = [3, 2].map { layout($0, false) }

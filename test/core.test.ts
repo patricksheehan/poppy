@@ -183,21 +183,26 @@ test('nearby: one mode failing leaves the others, and stops are remembered', asy
   assert.equal(subway.departures[0].mode, 'subway');
   assert.equal(searches, 5); // a second, wider one for trains
   await load(AWAY);
-  assert.equal(searches, 8); // only the modes without departures search again
+  assert.equal(searches, 8); // only the modes without stops search again
 });
 
-test('nearby: an idle stop is skipped for the next one with departures', async () => {
+test('nearby: a stop without departures is shown, and no other is asked for instead', async () => {
+  let asked = 0;
   globalThis.fetch = async (input) => {
     const url = new URL(String(input));
     if (url.pathname.endsWith('/departures')) {
+      asked++;
       return Response.json({ stops: [{ departures: url.pathname.includes('/1/') ? [] : [rawDeparture('a', 3)] }] });
     }
     return Response.json({ stops: [rawStop(1, 'A & B', 40.7648, -73.9914), rawStop(2, 'A & C', 40.7655, -73.9914)] });
   };
-  const [lightRail, , , bus] = await createNearbyLoader({ apiKey: 'key' })(AWAY);
-  assert.equal(bus.stop?.name, 'A & C');
-  assert.equal(lightRail.stop?.name, 'A & B'); // nothing anywhere: name the nearest
-  assert.equal(lightRail.departures.length, 0);
+  const load = createNearbyLoader({ apiKey: 'key' });
+  const [nearest] = await load(AWAY, ['bus']);
+  assert.equal(nearest.stop?.name, 'A & B');
+  assert.equal(nearest.departures.length, 0);
+  assert.deepEqual(nearest.others!.map((s) => s.name), ['A & C']);
+  assert.equal(asked, 1);
+  assert.deepEqual((await load(AWAY, ['bus'], 2)).map((n) => n.departures.length), [0, 1]);
 });
 
 test("BART's colour codes are not shown as line names", () => {
@@ -303,11 +308,11 @@ test('nearby: several stops of one mode skip corners with the same lines, and lo
   };
   const load = createNearbyLoader({ apiKey: 'key' });
   const names = async (stops: number) => (await load(HERE, ['bus'], stops)).map((n) => n.stop?.name);
-  assert.deepEqual(await names(3), ['A & B', 'A & E', 'A & F']);
+  assert.deepEqual(await names(3), ['A & B', 'A & D', 'A & E']);
   assert.ok(!asked.includes('2'));
   assert.equal(searches, 2);
   assert.deepEqual(await names(1), ['A & B']);
-  assert.deepEqual(await names(2), ['A & B', 'A & E']);
+  assert.deepEqual(await names(2), ['A & B', 'A & D']);
   assert.equal(searches, 2); // remembered
 
   // Asking for one names the others without loading them.
@@ -358,8 +363,8 @@ test('nearby: platforms that Transitland leaves out of a big station are asked f
   // Idle, not missing: no more requests for this station.
   asked.length = 0;
   children = [{ id: 91, departures: [] }, { id: 92, departures: [] }];
-  assert.equal((await load()).stop?.name, 'Montgomery');
-  assert.deepEqual(asked, ['90', '3']);
+  assert.equal((await load()).stop?.name, 'Powell');
+  assert.deepEqual(asked, ['90']);
 });
 
 test('nearby: platforms known to be left out are asked for at once, without the station', async () => {
@@ -499,6 +504,12 @@ test('station list: made from platforms, without buses that are called trains', 
   const expected = [['mtc:x', 'X', 37, -122, { subway: [['BA:Red'], ['2']], train: [['CT:A', 'CT:B'], ['1', '2']] }]];
   assert.deepEqual(toStations(raw), expected);
   assert.deepEqual(toStations([...raw].reverse()), expected); // so that it changes only when they do
+});
+
+test('station list: Balboa Park is where trains can be boarded', () => {
+  assert.deepEqual(findKnownStops({ lat: 37.7213, lon: -122.4473 }, 'lightRail', 2)![0].routeIds, ['SF:J', 'SF:K', 'SF:M']);
+  const stop = { stop_id: '15418', stop_name: 'Mezzanine', geometry: { coordinates: [-122.447, 37.722] }, route_stops: [{ route: { route_id: 'SF:M', route_type: 0 } }] };
+  assert.deepEqual(toStations([stop]), []);
 });
 
 test('station list: a new one that lacks an operator is refused', () => {
