@@ -390,6 +390,8 @@ test('live feed: once it and the timetable are there, nobody waits for Transitla
   assert.deepEqual(await rows(setUp(true, env, stored).get), expected); // after Cloudflare restarted it
   assert.deepEqual(calls, []);
 
+  assert.equal(((await (await get('/status')).json()) as any).feedAgeSeconds, 0);
+
   // Without a recent feed, it asks Transitland as before.
   feedWorks = false;
   Date.now = () => now + 200_000;

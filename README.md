@@ -92,7 +92,7 @@ Every push runs the checks. When they pass on `main`, `.github/workflows/ci.yml`
 
 1. Create a free [Cloudflare account](https://dash.cloudflare.com/sign-up) and open Workers & Pages once, to choose your `workers.dev` name.
 2. Create an [API token](https://dash.cloudflare.com/profile/api-tokens) from the "Edit Cloudflare Workers" template.
-3. Add three repository secrets (Settings > Secrets and variables > Actions): `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (shown under Workers & Pages) and `TRANSITLAND_API_KEY`.
+3. Add three repository secrets (Settings > Secrets and variables > Actions): `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (shown under Workers & Pages) and `TRANSITLAND_API_KEY`. For live times without waiting, add your [511 token](https://511.org/open-data/token) as `API_KEY_511`, which must not be used elsewhere, because the server needs nearly all of its 60 requests an hour.
 4. Run the CI workflow on `main`, then put the server's address in `src/config.ts` and your website's in `ALLOWED_ORIGINS` in `worker/wrangler.jsonc`. In a fork, use your own server's address there, or leave it empty.
 
 #### Limits
@@ -151,7 +151,7 @@ Run `npm test` and `npm run typecheck` to check changes.
 
 `worker/bench.ts` lists the other options, such as `--mode bus`.
 
-**Trial: live times without waiting.** With an `API_KEY_511`, the server gets 511's live times for the whole Bay Area every 65 seconds while it has had visitors in the last day, and each stop's timetable from Transitland about twice a day. It then answers without asking anyone. Without that key, which is not set up in CI yet, nothing changes. `npm run bench -- --live --feed` times it, with Transitland's copy of the feed. See `worker/liveFeed.ts`.
+**Live times without waiting.** With an `API_KEY_511`, the server gets 511's live times for the whole Bay Area every 65 seconds while it has had visitors in the last day, and each stop's timetable from Transitland about twice a day. It then answers without asking anyone. Without that key, or when 511 fails, it asks Transitland each time. `/status` says how old the live times are, as `feedAgeSeconds`. `npm run bench -- --live --feed` times it, with Transitland's copy of the feed. See `worker/liveFeed.ts`.
 
 **Everything, on an iPhone.** Only debug builds (`npx expo run:ios --device`) show how long the last load took, at the bottom of the widget:
 

@@ -1,4 +1,4 @@
-// A trial: live times for the whole Bay Area from one file, which the server keeps getting,
+// Live times for the whole Bay Area from one file, which the server keeps getting,
 // so that nobody has to wait for them. The timetable of each stop comes from Transitland,
 // about once a day. Together they make the answer that Transitland gives for a stop.
 import { BAY_AREA_FEED } from '../core/stopNames.ts';

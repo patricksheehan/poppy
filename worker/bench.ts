@@ -4,7 +4,7 @@
 //   npm run bench -- --record   asks Transitland, and keeps its answers and how long they took
 //   npm run bench               replays those: the same each time, and costs no requests
 //   npm run bench -- --live     asks Transitland again, to confirm an improvement
-//   npm run bench -- --live --feed   the trial in liveFeed.ts: each place again, once the server
+//   npm run bench -- --live --feed   uses liveFeed.ts: each place again, once the server
 //                                    has the live feed and the stops' timetables (about 80 requests)
 //
 // Also: --place Powell, --mode bus, --stops 4 (as the large widget), --runs 5, and --delay 300, which replays

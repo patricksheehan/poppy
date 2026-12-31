@@ -43,6 +43,7 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       TRANSITLAND_API_KEY: ${{ secrets.TRANSITLAND_API_KEY }}
+      API_KEY_511: ${{ secrets.API_KEY_511 }} # optional
     defaults:
       run: { working-directory: worker }
     steps:
@@ -62,10 +63,11 @@ jobs:
       - if: steps.plan.outputs.deploy == 'yes'
         run: |
           # Pasted secrets often end in a line break, which Cloudflare rejects.
-          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID TRANSITLAND_API_KEY; do
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID TRANSITLAND_API_KEY API_KEY_511; do
             export "$name=$(printf %s "${!name}" | tr -d '[:space:]')"
           done
-          jq -n '{TRANSITLAND_API_KEY: env.TRANSITLAND_API_KEY}' > "$RUNNER_TEMP/secrets.json"
+          if [ -z "$API_KEY_511" ]; then echo "::notice::No API_KEY_511 secret, so the server asks Transitland for all times. See the README."; fi
+          jq -n 'env | {TRANSITLAND_API_KEY, API_KEY_511} | map_values(select(. != ""))' > "$RUNNER_TEMP/secrets.json"
           npx wrangler deploy --secrets-file "$RUNNER_TEMP/secrets.json"
 
   website:

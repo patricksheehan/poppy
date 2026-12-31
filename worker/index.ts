@@ -15,7 +15,7 @@ export interface Env {
   TRANSITLAND_API_KEY: string;
   /** Only for tests. */
   TRANSITLAND_URL?: string;
-  /** Optional: turns on the trial in liveFeed.ts. */
+  /** Optional: turns on liveFeed.ts. */
   API_KEY_511?: string;
   /** Only for bench.ts: where to get the same feed without that key. */
   FEED_URL?: string;
@@ -238,9 +238,13 @@ export class TransitCache {
       // For .github/workflows/quota.yml, which reports when the limit is reached.
       const { month, total } = await this.loadMonth();
       const limit = this.env.MONTHLY_REQUESTS;
-      // The rest tells whether core/stationList.ts is up to date.
+      const feed = this.usesFeed ? await this.loadFeed() : undefined;
       return Response.json({
-        month, limit, limitReached: total >= limit, stations: STATIONS.length, gone: [...this.gone],
+        month, limit, limitReached: total >= limit,
+        // Whether core/stationList.ts is up to date.
+        stations: STATIONS.length, gone: [...this.gone],
+        // Of the live times in liveFeed.ts. Null when there are none, and left out when that is off.
+        feedAgeSeconds: this.usesFeed ? (feed ? Math.round((Date.now() - feed.fetchedAt) / 1000) : null) : undefined,
       });
     }
     const { nearby, visitor } = await request.json<Question>();
