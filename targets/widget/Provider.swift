@@ -18,7 +18,7 @@ struct Entry: TimelineEntry {
     }
 }
 
-/// An error whose text is shown in the widget.
+/// An error whose text is shown in the widget. Only for what the refresh button cannot fix.
 struct Problem: Error {
     var text: String
 }
@@ -29,6 +29,8 @@ struct Provider: AppIntentTimelineProvider {
     /// 40 to 70 refreshes a day, and more for widgets that are seen more.
     private static let refreshMinutes = 15.0
     private static let retryMinutes = 10.0
+    /// Shown whenever there is nothing recent to show, whatever the reason.
+    private static let refreshPrompt = "Tap refresh to get new times."
 
     func placeholder(in context: Context) -> Entry { .sample(at: .now) }
 
@@ -63,7 +65,7 @@ struct Provider: AppIntentTimelineProvider {
             if let saved = Saved.load(place: settings.place, modes: modes) {
                 return Timeline(entries: countdown(saved, choice), policy: .after(.now.addingTimeInterval(Self.retryMinutes * 60)))
             }
-            let text = (error as? Problem)?.text ?? "Could not load departures."
+            let text = (error as? Problem)?.text ?? Self.refreshPrompt
             return Timeline(
                 entries: [Entry(date: .now, choice: choice, content: .message(text))],
                 policy: .after(.now.addingTimeInterval(Self.retryMinutes * 60))
@@ -91,7 +93,7 @@ struct Provider: AppIntentTimelineProvider {
         if let saved = Saved.load(place: place, modes: choice.shown) {
             entries += countdown(saved, choice, from: end)
         } else {
-            entries.append(Entry(date: end, choice: choice, content: .message("Press the refresh button to load departures.")))
+            entries.append(Entry(date: end, choice: choice, content: .message(Self.refreshPrompt)))
         }
         return Timeline(entries: entries, policy: .after(now.addingTimeInterval(2)))
     }
@@ -109,7 +111,7 @@ struct Provider: AppIntentTimelineProvider {
                     : "No departures nearby in the next 2 hours.")
                 : .departures(modes, updated: saved.date))
         }
-        entries.append(Entry(date: max(start, end), choice: choice, content: .message("These times are out of date.")))
+        entries.append(Entry(date: max(start, end), choice: choice, content: .message(Self.refreshPrompt)))
         return entries
     }
 
@@ -160,18 +162,14 @@ final class Locator: NSObject, CLLocationManagerDelegate {
         if let last = manager.location, isGoodEnough(last, maxAge: maxAge) { return last }
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
-        do {
-            return try await withCheckedThrowingContinuation {
-                continuation = $0
-                // Not requestLocation(), which often takes 10 seconds to settle on an answer.
-                manager.startUpdatingLocation()
-                Task {
-                    try? await Task.sleep(for: .seconds(Self.timeoutSeconds))
-                    finish(manager.location.map { .success($0) } ?? .failure(CLError(.locationUnknown)))
-                }
+        return try await withCheckedThrowingContinuation {
+            continuation = $0
+            // Not requestLocation(), which often takes 10 seconds to settle on an answer.
+            manager.startUpdatingLocation()
+            Task {
+                try? await Task.sleep(for: .seconds(Self.timeoutSeconds))
+                finish(manager.location.map { .success($0) } ?? .failure(CLError(.locationUnknown)))
             }
-        } catch {
-            throw Problem(text: "Could not find your location.")
         }
     }
 

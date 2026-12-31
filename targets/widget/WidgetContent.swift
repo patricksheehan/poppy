@@ -31,13 +31,13 @@ struct WidgetContent: View {
                     .foregroundStyle(textColor)
                     .minimumScaleFactor(0.7)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                buttons(small ? Text("Refresh") : nil)
+                buttons(Text("Refresh"))
             }
         }
     }
 
     /// The small widget has no room for the modes, and just follows the choice.
-    private func buttons(_ label: Text?) -> some View {
+    private func buttons(_ label: Text) -> some View {
         HStack(spacing: 6) {
             if !small {
                 ForEach(entry.choice.available, id: \.self) { mode in
@@ -64,7 +64,7 @@ struct WidgetContent: View {
         .accessibilityAddTraits(mode == selected ? .isSelected : [])
     }
 
-    private func refreshButton(_ label: Text?) -> some View {
+    private func refreshButton(_ label: Text) -> some View {
         Button(intent: RefreshIntent()) {
             HStack(spacing: 4) {
                 label
