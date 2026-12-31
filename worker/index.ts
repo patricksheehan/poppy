@@ -8,7 +8,7 @@ import { createNearbyLoader } from '../core/nearby.ts';
 import { STATIONS } from '../core/stationList.ts';
 import { isEncodedStationId, stationId } from '../core/stations.ts';
 import { BAY_AREA_FEED } from '../core/stopNames.ts';
-import type { LeftOut, StopGroup } from '../core/transitland.ts';
+import { findKnownStops, type LeftOut, type StopGroup } from '../core/transitland.ts';
 import { MODES, type LatLon, type Mode } from '../core/types.ts';
 import { departuresFrom, FEED_511, readFeed, type Live } from './liveFeed.ts';
 import { fileOf, type TimetableFile } from './timetable.ts';
@@ -177,7 +177,8 @@ function dayOf(time: number): number {
 // Enough departures of each line to count down from for an hour without asking again.
 const NEARBY_PER_ROW = 12;
 // The widget shows up to 4 stops of a mode, and names these while it loads them.
-const OTHER_STOPS = 3;
+const WIDGET_STOPS = 4;
+const OTHER_STOPS = WIDGET_STOPS - 1;
 
 interface Question {
   nearby: Nearby;
@@ -302,7 +303,7 @@ export class TransitCache {
         })),
         error,
       }));
-      return { status: 200, body: JSON.stringify({ modes, updatedAt }) };
+      return { status: 200, body: JSON.stringify({ modes, updatedAt, nearest: nearestStops(here, wanted) }) };
     } catch (e) {
       return failure(busy ? 429 : 502, (e as Error).message); // every mode failed
     } finally {
@@ -536,6 +537,17 @@ const LEFT_OUT = 'leftOut';
 const FEED = 'feed';
 const FEED_USED = 'feedUsed';
 const SPENDING = 'spending'; // cached answers have keys that start with a slash
+
+/**
+ * The stops of the modes that were not asked for, so that the widget can name them at once when
+ * its mode changes. Costs no requests, and so leaves out buses, whose stops are not listed.
+ */
+function nearestStops(here: LatLon, wanted: Mode[]) {
+  return Object.fromEntries(MODES.filter((mode) => !wanted.includes(mode)).flatMap((mode) => {
+    const stops = findKnownStops(here, mode, WIDGET_STOPS) ?? [];
+    return stops.length > 0 ? [[mode, stops.slice(0, WIDGET_STOPS).map(nameAndDistance)]] : [];
+  }));
+}
 
 function nameAndDistance({ name, distanceMeters }: StopGroup) {
   return { name, distanceMeters: Math.round(distanceMeters) };

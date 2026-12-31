@@ -47,12 +47,27 @@ struct Provider: AppIntentTimelineProvider {
 
     func timeline(for intent: ModesIntent, in context: Context) async -> Timeline<Entry> {
         let size = context.family.description
-        guard Loading.isFirstTimeline(for: size) else { return await load(intent, in: context) }
-        // iOS usually asks again by itself. If it has not soon, ask it to.
+        let ignoresKnown = Timing.ignoresKnownLocation(intent)
+        let press = Loading.press
+        guard Loading.isFirstTimeline(for: size), let press else {
+            let timeline = await load(intent, in: context)
+            if let press { Loading.finished(for: size, press) }
+            return timeline
+        }
+        // Start now, so that the times are there, or nearly, when iOS asks for the next timeline.
+        let request = Request(Choice.load(), Settings.load(), context.family, press: press, ignoresKnownLocation: ignoresKnown)
+        Task { try? await Loads.shared.load(request) }
+        // iOS usually asks again by itself. If it has not soon, ask it to, more than once because
+        // it may ignore that. This also keeps the widget running meanwhile.
         ProcessInfo.processInfo.performExpiringActivity(withReason: "Load departures") { expired in
             if expired { return }
             Thread.sleep(forTimeInterval: 1)
             if Loading.isWaiting(for: size) { WidgetCenter.shared.reloadAllTimelines() }
+            for pause in [2.0, 3, 4, 5] {
+                Thread.sleep(forTimeInterval: pause)
+                guard Loading.isUnfinished(for: size, press) else { return }
+                WidgetCenter.shared.reloadAllTimelines()
+            }
         }
         return loadingTimeline(in: context)
     }
@@ -64,7 +79,12 @@ struct Provider: AppIntentTimelineProvider {
         let settings = Settings.load()
         let stopsEach = Self.stopsEach(choice, context.family)
         do {
-            let nearby = try await fetch(modes, stopsEach: stopsEach, settings, &timing)
+            let request = Request(choice, settings, context.family, press: Loading.press, ignoresKnownLocation: timing.ignoresKnownLocation)
+            let loaded = try await Loads.shared.load(request)
+            timing.location = loaded.location
+            timing.server = loaded.server
+            timing.serverHadIt = loaded.serverHadIt
+            let nearby = loaded.nearby
             let saved = Saved(nearby: nearby, date: nearby.updated, place: settings.place, modes: modes)
             saved.store()
             return Timeline(entries: timing.finish(countdown(saved, choice, stopsEach), modes), policy: .after(Self.nextRefresh()))
@@ -92,7 +112,7 @@ struct Provider: AppIntentTimelineProvider {
     }
 
     /// How many stops of each mode fit. The server gives at most 4.
-    private static func stopsEach(_ choice: Choice, _ family: WidgetFamily) -> Int {
+    fileprivate static func stopsEach(_ choice: Choice, _ family: WidgetFamily) -> Int {
         choice.selected == nil ? 1 : family == .systemLarge ? 4 : 2
     }
 
@@ -103,7 +123,7 @@ struct Provider: AppIntentTimelineProvider {
         let stopsEach = Self.stopsEach(choice, context.family)
         let stops = Saved.expectedStops(place: place, modes: choice.shown, stopsEach: stopsEach)
         let now = Date.now
-        let pulses = 15
+        let pulses = 20 // longer than iOS is asked for the times
         var entries = (0..<pulses).map { second in
             Entry(date: now.addingTimeInterval(Double(second)), choice: choice, content: .loading(stops, dim: second % 2 == 1))
         }
@@ -134,33 +154,103 @@ struct Provider: AppIntentTimelineProvider {
         entries.append(Entry(date: max(start, end), choice: choice, content: withoutTimes))
         return entries
     }
+}
 
-    private func fetch(_ modes: [Mode], stopsEach: Int, _ settings: Settings, _ timing: inout Timing) async throws -> Nearby {
-        guard let server = settings.serverUrl else { throw Problem(text: "Open Poppy once to set up this widget.") }
+/// What to ask the server for.
+private struct Request: Hashable {
+    var modes: [Mode]
+    var stopsEach: Int
+    var server: URL?
+    /// Nil to use the device's location.
+    var place: Place?
+    /// Of the mode button that this is for, if any.
+    var press: Date?
+    var ignoresKnownLocation: Bool
+
+    init(_ choice: Choice, _ settings: Settings, _ family: WidgetFamily, press: Date?, ignoresKnownLocation: Bool) {
+        modes = choice.shown
+        stopsEach = Provider.stopsEach(choice, family)
+        server = settings.serverUrl
+        place = settings.place
+        self.press = press
+        self.ignoresKnownLocation = ignoresKnownLocation
+    }
+}
+
+private struct Loaded {
+    var nearby: Nearby
+    /// Seconds that it took. Nil when an address is used instead.
+    var location: Double?
+    var server: Double
+    /// See Timing.
+    var serverHadIt: Bool
+}
+
+/// The server has had too many requests, so asking again at once would not help.
+private struct Busy: Error {}
+
+/// Asks the server only once for all the timelines that follow one press of a mode button.
+private actor Loads {
+    static let shared = Loads()
+    private var ofPress: [Request: Task<Loaded, Error>] = [:]
+
+    func load(_ request: Request) async throws -> Loaded {
+        guard request.press != nil else { return try await Self.fetchPatiently(request) }
+        if let task = ofPress[request] { return try await task.value }
+        ofPress = ofPress.filter { $0.key.press == request.press } // earlier ones are no longer needed
+        let task = Task { try await Self.fetchPatiently(request) }
+        ofPress[request] = task
+        do {
+            return try await task.value
+        } catch {
+            ofPress[request] = nil // a later timeline may have more luck
+            throw error
+        }
+    }
+
+    /// Tries a second time if something goes wrong that may be over soon.
+    private static func fetchPatiently(_ request: Request) async throws -> Loaded {
+        do {
+            return try await fetch(request)
+        } catch {
+            if error is Problem || error is Busy || (error as? URLError)?.code == .timedOut { throw error }
+            try await Task.sleep(for: .seconds(0.5))
+            return try await fetch(request)
+        }
+    }
+
+    private static func fetch(_ wanted: Request) async throws -> Loaded {
+        guard let server = wanted.server else { throw Problem(text: "Open Poppy once to set up this widget.") }
         let here: CLLocationCoordinate2D
-        if let place = settings.place {
+        var location: Double?
+        if let place = wanted.place {
             here = .init(latitude: place.lat, longitude: place.lon)
         } else {
             let start = Date.now
-            defer { timing.location = Date.now.timeIntervalSince(start) }
-            here = try await Locator.locate(inHurry: Loading.isForPress, ignoringKnown: timing.ignoresKnownLocation)
+            here = try await Locator.locate(inHurry: wanted.press != nil, ignoringKnown: wanted.ignoresKnownLocation)
+            location = Date.now.timeIntervalSince(start)
         }
         // Four decimals, about 10 m, is as exact as this needs to be.
         let url = server.appending(path: "nearby").appending(queryItems: [
             URLQueryItem(name: "lat", value: String(format: "%.4f", here.latitude)),
             URLQueryItem(name: "lon", value: String(format: "%.4f", here.longitude)),
-            URLQueryItem(name: "modes", value: modes.map(\.rawValue).joined(separator: ",")),
-            URLQueryItem(name: "stops", value: String(stopsEach)),
+            URLQueryItem(name: "modes", value: wanted.modes.map(\.rawValue).joined(separator: ",")),
+            URLQueryItem(name: "stops", value: String(wanted.stopsEach)),
         ])
         let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         let start = Date.now
-        defer { timing.server = Date.now.timeIntervalSince(start) }
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        let status = (response as? HTTPURLResponse)?.statusCode
+        if status == 429 { throw Busy() }
+        guard status == 200 else { throw URLError(.badServerResponse) }
         let nearby = try JSONDecoder().decode(Nearby.self, from: data)
-        // More than a second, because the server's clock may be a little behind this one.
-        timing.serverHadIt = nearby.updated < start.addingTimeInterval(-1)
-        return nearby
+        return Loaded(
+            nearby: nearby,
+            location: location,
+            server: Date.now.timeIntervalSince(start),
+            // More than a second, because the server's clock may be a little behind this one.
+            serverHadIt: nearby.updated < start.addingTimeInterval(-1)
+        )
     }
 }
 

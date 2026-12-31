@@ -18,6 +18,8 @@ struct Nearby: Codable {
     var modes: [NearbyMode]
     /// When the times were fetched, in Unix milliseconds. The server gives older ones when it is busy.
     var updatedAt: Double?
+    /// The nearest stops of modes that were not asked for, by Mode. Not for buses.
+    var nearest: [String: [NearbyMode.Stop]]?
 
     /// The server's clock may be ahead of this one.
     var updated: Date { updatedAt.map { min(.now, Date(timeIntervalSince1970: $0 / 1000)) } ?? .now }
@@ -88,7 +90,7 @@ struct Departure: Codable {
 }
 
 /// An address chosen in the app, to use instead of the device's location.
-struct Place: Codable, Equatable {
+struct Place: Codable, Hashable {
     var lat: Double
     var lon: Double
     var label: String
@@ -140,7 +142,11 @@ struct Saved: Codable {
     static func expectedStops(place: Place?, modes: [Mode], stopsEach: Int) -> [NearbyMode] {
         let recent = recent(place: place)
         let stops = modes.flatMap { mode in
-            let answers = recent.filter { $0.modes.contains(mode) }.map { $0.nearby.modes.filter { $0.mode == mode } }
+            let answers = recent.compactMap { saved in
+                saved.modes.contains(mode)
+                    ? saved.nearby.modes.filter { $0.mode == mode }
+                    : saved.nearby.nearest?[mode.rawValue]?.map { unknownStop(mode, $0) }
+            }
             guard let newest = answers.first else { return [unknownStop(mode)] }
             // An older answer may have loaded more stops, but may also be for somewhere else.
             let best = answers
@@ -166,6 +172,7 @@ struct Saved: Codable {
 
 /// After a mode button is pressed, each size of widget first gets a timeline without times, then a
 /// real one. iOS runs both only once the button's action has ended, so they cannot overlap with it.
+/// It does not always ask for the second by itself, or when asked once (see Provider.timeline).
 enum Loading {
     private static let pressedKey = "pressed"
     private static let stagesKey = "loadingStages"
@@ -178,10 +185,11 @@ enum Loading {
         }
     }
 
-    /// Whether this load is for a mode button, rather than for new times.
-    static var isForPress: Bool {
-        guard let pressed = UserDefaults.standard.object(forKey: pressedKey) as? Date else { return false }
-        return (0..<10).contains(-pressed.timeIntervalSinceNow)
+    /// When a mode button was pressed, if this load is for that, rather than for new times.
+    static var press: Date? {
+        guard let pressed = UserDefaults.standard.object(forKey: pressedKey) as? Date,
+              (0..<30).contains(-pressed.timeIntervalSinceNow) else { return nil }
+        return pressed
     }
 
     /// The refresh button was pressed, which asks for new times and a new location.
@@ -203,6 +211,21 @@ enum Loading {
     /// Whether iOS has yet to ask for the timeline with the times.
     static func isWaiting(for size: String) -> Bool {
         lock.withLock { stages[size] == "waiting" }
+    }
+
+    /// The timeline with the times is ready, so iOS need not be asked for it again.
+    static func finished(for size: String, _ press: Date) {
+        lock.withLock {
+            // Another press may have come meanwhile.
+            if UserDefaults.standard.object(forKey: pressedKey) as? Date == press { setStage("finished", for: size) }
+        }
+    }
+
+    /// Whether the timeline with the times, for this press, is still to come.
+    static func isUnfinished(for size: String, _ press: Date) -> Bool {
+        lock.withLock {
+            UserDefaults.standard.object(forKey: pressedKey) as? Date == press && stages[size] != "finished"
+        }
     }
 
     private static var stages: [String: String] {
