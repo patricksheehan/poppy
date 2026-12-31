@@ -1,0 +1,46 @@
+name: Temporary preview
+on: { push: { branches: [claude/wonderful-bell-enbeww] } }
+permissions: { contents: read }
+jobs:
+  preview:
+    runs-on: xcode-27
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+      - name: Draw the widget
+        run: |
+          mkdir -p shots b/W.app src-w
+          cp targets/widget/*.swift src-w/; sed -i '' 's/^@main$//' src-w/PoppyWidget.swift; cp tmp-preview/main.swift.txt src-w/Preview.swift
+          xcrun --sdk iphonesimulator swiftc -parse-as-library -swift-version 5 -target arm64-apple-ios17.0-simulator src-w/*.swift -o b/W.app/W
+          cp assets/tram.png b/W.app/lightRail.png; for i in subway train bus; do cp assets/$i.png b/W.app/$i.png; done
+          printf '%s' '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>W</string><key>CFBundleIdentifier</key><string>tmp.w</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleVersion</key><string>1</string><key>CFBundleShortVersionString</key><string>1</string><key>MinimumOSVersion</key><string>17.0</string><key>UILaunchScreen</key><dict/></dict></plist>' > b/W.app/Info.plist
+          codesign -s - b/W.app
+          xcrun simctl list devices available
+          ID=$(xcrun simctl list devices available | grep 'iPhone 17 (' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          echo "ID=$ID" >> "$GITHUB_ENV"
+          xcrun simctl boot $ID; xcrun simctl bootstatus $ID
+          xcrun simctl install $ID b/W.app
+          for w in all all-small one one-small poppy large; do
+            SIMCTL_CHILD_WHICH=$w xcrun simctl launch --terminate-running-process $ID tmp.w; sleep 6
+            xcrun simctl io $ID screenshot shots/$w.png
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: widget, path: shots }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Build and open the app
+        run: |
+          npx expo prebuild --platform ios
+          set -o pipefail
+          xcodebuild -workspace ios/Poppy.xcworkspace -scheme Poppy -configuration Release -sdk iphonesimulator -destination "id=$ID" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO 2>&1 | tee x.log | grep -E "error:|BUILD" 
+          xcrun simctl install $ID dd/Build/Products/Release-iphonesimulator/Poppy.app
+          xcrun simctl launch $ID pjsheehan.Poppy; sleep 20
+          xcrun simctl io $ID screenshot shots/app.png
+          xcrun simctl spawn $ID launchctl list | grep -i poppy
+      - if: failure()
+        run: tail -60 x.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: app, path: shots }
