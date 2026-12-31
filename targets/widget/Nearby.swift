@@ -28,6 +28,7 @@ struct Nearby: Codable {
     func upcoming(at date: Date, timetable: Bool) -> [NearbyMode] {
         modes.compactMap { mode in
             var mode = mode
+            let hasAny = mode.rows.contains { $0.departures.contains { $0.date >= date } }
             mode.rows = mode.rows
                 .compactMap { row in
                     var row = row
@@ -38,6 +39,7 @@ struct Nearby: Codable {
                     return row.departures.isEmpty ? nil : row
                 }
                 .sorted { $0.departures[0].time < $1.departures[0].time }
+            mode.onlyScheduled = !timetable && mode.rows.isEmpty && hasAny
             return mode.rows.isEmpty && mode.stop == nil ? nil : mode
         }
     }
@@ -53,6 +55,17 @@ struct NearbyMode: Codable {
     var mode: Mode
     var stop: Stop?
     var rows: [Row]
+    /// There are times, but no live ones to show. Set by `upcoming`, not by the server.
+    var onlyScheduled: Bool?
+
+    /// What to say when there are no rows, as in the app (src/App.tsx).
+    var note: String {
+        onlyScheduled == true
+            ? "No live times now. For scheduled times, tap the info icon."
+            : "No departures in the next 2 hours"
+    }
+    /// For when there is no room for all of it.
+    var shortNote: String { onlyScheduled == true ? "No live times now" : "No departures" }
 }
 
 struct Row: Codable {
