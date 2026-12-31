@@ -44,10 +44,9 @@ struct ToggleModeIntent: AppIntent {
             var choice = Choice.load()
             choice.toggle(mode)
             choice.save()
-            Loading.pressed()
+            ModePress.store()
             Timing.pressed()
-            // The others share the choice. For this widget it adds to the reload that iOS does
-            // after any press, which makes the two timelines that Loading needs when the times take long.
+            // iOS reloads this widget after any press. This is for the others, which share the choice.
             WidgetCenter.shared.reloadAllTimelines()
         }
         return .result()
@@ -60,7 +59,7 @@ struct RefreshIntent: AppIntent {
     static let isDiscoverable = false
 
     func perform() async throws -> some IntentResult {
-        Loading.refreshPressed()
+        ModePress.clear()
         Timing.pressed()
         return .result()
     }

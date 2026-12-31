@@ -5,6 +5,7 @@ private let orange = Color(hex: "#FA8205")
 private let violet = Color(hex: "#9CA0EC")
 let navy = Color(hex: "#002B36")
 private let textColor = Color(hex: "#C3C6F7")
+private let green = Color(hex: "#4DB012") // as in the icon
 private let red = Color(hex: "#FF8C8C")
 
 struct WidgetContent: View {
@@ -13,31 +14,10 @@ struct WidgetContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            switch entry.content {
-            case let .departures(modes, updated):
-                departures(modes)
-                    .invalidatableContent() // dims from a press until the reload
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                buttons(Text(updated, style: .time))
-            case let .loading(stops, dim):
-                departures(stops, loading: true)
-                    .opacity(dim ? 0.35 : 1)
-                    .animation(.easeInOut(duration: 0.9), value: dim)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                buttons(Text("Loading"))
-            case let .stops(stops):
-                stopNames(stops)
-                    .invalidatableContent()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                buttons(small ? Text("Refresh") : nil)
-            case let .message(text):
-                Text(text)
-                    .font(.system(size: small ? 12 : 14, design: .monospaced))
-                    .foregroundStyle(textColor)
-                    .minimumScaleFactor(0.7)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                buttons(small ? Text("Refresh") : nil)
-            }
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .invalidatableContent() // dims from a press until the reload, the only sign of loading
+            buttons
             if let timing = entry.timing {
                 Text(timing)
                     .font(.system(size: 9, design: .monospaced))
@@ -49,15 +29,35 @@ struct WidgetContent: View {
         }
     }
 
+    @ViewBuilder private var content: some View {
+        switch entry.content {
+        case let .departures(modes, _):
+            departures(modes)
+        case .poppy:
+            Poppies()
+        case let .message(text):
+            Text(text)
+                .font(.system(size: small ? 12 : 14, design: .monospaced))
+                .foregroundStyle(textColor)
+                .minimumScaleFactor(0.7)
+        }
+    }
+
+    /// When the times are from, if there are any.
+    private var refreshLabel: Text {
+        if case let .departures(_, updated) = entry.content { return Text(updated, style: .time) }
+        return Text("Refresh")
+    }
+
     /// The small widget has no room for the modes, and just follows the choice.
-    private func buttons(_ label: Text?) -> some View {
+    private var buttons: some View {
         HStack(spacing: 6) {
             if !small {
                 ForEach(entry.choice.available, id: \.self) { mode in
                     modeButton(mode)
                 }
             }
-            refreshButton(label)
+            refreshButton
                 .frame(width: small ? nil : 92)
         }
         .layoutPriority(1)
@@ -77,10 +77,10 @@ struct WidgetContent: View {
         .accessibilityAddTraits(mode == selected ? .isSelected : [])
     }
 
-    private func refreshButton(_ label: Text?) -> some View {
+    private var refreshButton: some View {
         Button(intent: RefreshIntent()) {
             HStack(spacing: 4) {
-                label
+                refreshLabel
                 Image(systemName: "arrow.clockwise")
             }
             .font(.system(size: 11, weight: .semibold, design: .monospaced))
@@ -92,35 +92,16 @@ struct WidgetContent: View {
         .accessibilityLabel("Refresh departures")
     }
 
-    /// As many stops as fit above the hint. The small widget's hint takes two lines.
-    private func stopNames(_ stops: [NearbyMode]) -> some View {
-        GeometryReader { space in
-            let line = ListLayout.lineHeight + ListLayout.lineSpacing
-            let hint = small ? 28.0 : 16.0
-            let fit = max(1, Int((space.size.height - hint) / line))
-            VStack(alignment: .leading, spacing: ListLayout.lineSpacing) {
-                ForEach(Array(stops.prefix(fit).enumerated()), id: \.offset) { _, stop in
-                    StopName(mode: stop, icon: true).frame(height: ListLayout.lineHeight)
-                }
-                Text(Provider.refreshPrompt)
-                    .font(.system(size: small ? 11 : 13, design: .monospaced))
-                    .foregroundStyle(textColor)
-                    .minimumScaleFactor(0.7)
-                    .frame(height: hint, alignment: .topLeading)
-            }
-        }
-    }
-
     /// Shows as much as fits: stop names when there is room, and at least one line per stop.
-    private func departures(_ modes: [NearbyMode], loading: Bool = false) -> some View {
+    private func departures(_ modes: [NearbyMode]) -> some View {
         GeometryReader { space in
             list(modes, layout: entry.choice.selected == nil
                 ? .best(for: modes, height: space.size.height, stopNames: !small)
-                : .oneMode(modes, height: space.size.height), loading: loading)
+                : .oneMode(modes, height: space.size.height))
         }
     }
 
-    private func list(_ modes: [NearbyMode], layout: ListLayout, loading: Bool) -> some View {
+    private func list(_ modes: [NearbyMode], layout: ListLayout) -> some View {
         VStack(alignment: .leading, spacing: layout.modeSpacing) {
             ForEach(Array(zip(modes, layout.rows).enumerated()), id: \.offset) { _, item in
                 let (mode, rows) = item
@@ -131,9 +112,7 @@ struct WidgetContent: View {
                             if !layout.stopNames {
                                 ModeIcon(mode: mode.mode).opacity(index == 0 ? 1 : 0)
                             }
-                            if loading {
-                                LoadingRow(index: index)
-                            } else if index < mode.rows.count {
+                            if index < mode.rows.count {
                                 RowView(row: mode.rows[index], now: entry.date, small: small)
                             } else {
                                 Text(entry.choice.timetable == true ? "No scheduled times" : "No live times")
@@ -244,26 +223,48 @@ private struct StopName: View {
     }
 }
 
-/// Bars where a line and its times will be.
-private struct LoadingRow: View {
-    var index: Int
+/// Shown when there are no recent times, so that there is something to dim while they load.
+private struct Poppies: View {
+    private static let flower = #"""
+           .@@@@.  .@@@@.
+          @@@@@@@@@@@@@@@@
+         @@@@@%*::::*%@@@@@
+         '@@@@@%*::*%@@@@@'
+           '@@@@@@@@@@@@'
+              '%@@@@%'
+        """#
+    private static let stem = #"""
+                 ||
+           \\_   ||   _//
+             '\\_||_//'
+        """#
+    private static let columns = 20.0
+    private static let rows = 9.0
 
     var body: some View {
-        HStack(spacing: 6) {
-            bar(width: 3)
-            bar(width: nil).frame(maxWidth: index % 2 == 0 ? 130 : 95)
-            Spacer(minLength: 0)
-            bar(width: 44)
+        GeometryReader { space in
+            let hint = 14.0
+            let count = space.size.width > 2 * space.size.height ? 2 : 1 // two in the medium size
+            // A character is about 0.62 as wide as the font's size, and a line 1.2 times as high.
+            let size = min(18, space.size.width / Double(count) / (Self.columns * 0.62), (space.size.height - hint - 2) / (Self.rows * 1.2))
+            VStack(spacing: 2) {
+                HStack(spacing: 0) {
+                    ForEach(0..<count, id: \.self) { _ in
+                        (Text(Self.flower + "\n").foregroundStyle(orange) + Text(Self.stem).foregroundStyle(green))
+                            .font(.system(size: max(1, size), weight: .medium, design: .monospaced))
+                            .fixedSize()
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+                Text("tap refresh")
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(textColor)
+                    .frame(height: hint)
+            }
+            .frame(width: space.size.width, height: space.size.height)
         }
-        .opacity(0.4)
         .accessibilityElement()
-        .accessibilityLabel("Loading")
-    }
-
-    private func bar(width: Double?) -> some View {
-        RoundedRectangle(cornerRadius: 1.5)
-            .fill(violet)
-            .frame(width: width.map { CGFloat($0) }, height: 11)
+        .accessibilityLabel("No recent times. Tap refresh.")
     }
 }
 

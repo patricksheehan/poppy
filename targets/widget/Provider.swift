@@ -4,10 +4,8 @@ import WidgetKit
 struct Entry: TimelineEntry {
     enum Content {
         case departures([NearbyMode], updated: Date)
-        /// Stops whose lines and times are still to come. `dim` alternates, to make them pulse.
-        case loading([NearbyMode], dim: Bool)
-        /// Stops without recent times, and a hint to refresh.
-        case stops([NearbyMode])
+        /// Nothing recent to show: a poppy, and a hint to refresh.
+        case poppy
         case message(String)
     }
 
@@ -29,18 +27,13 @@ struct Problem: Error {
 
 struct Provider: AppIntentTimelineProvider {
     /// When to refresh each day, in local time: before the usual trips to and from work.
-    /// iOS never says when the widget is looked at, so this is mainly to know the stops by then,
-    /// and the refresh button gets the times. iOS also reloads widgets that use location after
+    /// iOS never says when the widget is looked at, so the refresh button gets the times
+    /// when these are too old. iOS also reloads widgets that use location after
     /// a significant move. Each refresh costs about 7 requests of the server's monthly quota.
     private static let refreshHours = [7, 16]
     private static let retryMinutes = 10.0
     /// After this, a lack of departures only means that the last answer has run out.
     private static let emptyIsTrueSeconds = 600.0
-    /// How long a press of a mode button may wait for the times before the widget shows that it is
-    /// loading. iOS always draws the widget once after a press, but may put off drawing it again.
-    private static let directSeconds = 1.5
-    static let refreshPrompt = "Tap refresh to get new times."
-
     func placeholder(in context: Context) -> Entry { .sample(at: .now) }
 
     func snapshot(for intent: ModesIntent, in context: Context) async -> Entry {
@@ -48,36 +41,10 @@ struct Provider: AppIntentTimelineProvider {
         return await load(intent, in: context).entries[0]
     }
 
+    /// iOS draws the widget once after a press, but may put off or ignore any further request to.
+    /// So this never shows that it is loading. The view dims what it shows until this is done.
     func timeline(for intent: ModesIntent, in context: Context) async -> Timeline<Entry> {
-        let size = context.family.description
-        let ignoresKnown = Timing.ignoresKnownLocation(intent)
-        let press = Loading.press
-        guard Loading.isFirstTimeline(for: size), let press else {
-            let timeline = await load(intent, in: context)
-            if let press { Loading.finished(for: size, press) }
-            return timeline
-        }
-        // Usually the times come soon enough to be what is drawn after the press.
-        let request = Request(Choice.load(), Settings.load(), context.family, press: press, ignoresKnownLocation: ignoresKnown)
-        Task { try? await Loads.shared.load(request) }
-        if await Loads.shared.isReady(request, within: Self.directSeconds) {
-            let timeline = await load(intent, in: context) // the same answer
-            Loading.finished(for: size, press)
-            return timeline
-        }
-        // iOS usually asks again by itself. If it has not soon, ask it to, more than once because
-        // it may ignore that. This also keeps the widget running meanwhile.
-        ProcessInfo.processInfo.performExpiringActivity(withReason: "Load departures") { expired in
-            if expired { return }
-            Thread.sleep(forTimeInterval: 1)
-            if Loading.isWaiting(for: size) { WidgetCenter.shared.reloadAllTimelines() }
-            for pause in [2.0, 3, 4, 5] {
-                Thread.sleep(forTimeInterval: pause)
-                guard Loading.isUnfinished(for: size, press) else { return }
-                WidgetCenter.shared.reloadAllTimelines()
-            }
-        }
-        return loadingTimeline(in: context)
+        await load(intent, in: context)
     }
 
     private func load(_ intent: ModesIntent, in context: Context) async -> Timeline<Entry> {
@@ -85,9 +52,8 @@ struct Provider: AppIntentTimelineProvider {
         let choice = Choice.load()
         let modes = choice.shown
         let settings = Settings.load()
-        let stopsEach = Self.stopsEach(choice, context.family)
         do {
-            let request = Request(choice, settings, context.family, press: Loading.press, ignoresKnownLocation: timing.ignoresKnownLocation)
+            let request = Request(choice, settings, context.family, press: ModePress.latest, ignoresKnownLocation: timing.ignoresKnownLocation)
             let loaded = try await Loads.shared.load(request)
             timing.location = loaded.location
             timing.server = loaded.server
@@ -95,13 +61,13 @@ struct Provider: AppIntentTimelineProvider {
             let nearby = loaded.nearby
             let saved = Saved(nearby: nearby, date: nearby.updated, place: settings.place, modes: modes)
             saved.store()
-            return Timeline(entries: timing.finish(countdown(saved, choice, stopsEach), modes), policy: .after(Self.nextRefresh()))
+            return Timeline(entries: timing.finish(countdown(saved, choice), modes), policy: .after(Self.nextRefresh()))
         } catch {
             let retry = TimelineReloadPolicy.after(.now.addingTimeInterval(Self.retryMinutes * 60))
             if let saved = Saved.load(place: settings.place, modes: modes) {
-                return Timeline(entries: timing.finish(countdown(saved, choice, stopsEach), modes, failed: true), policy: retry)
+                return Timeline(entries: timing.finish(countdown(saved, choice), modes, failed: true), policy: retry)
             }
-            let content = (error as? Problem).map { .message($0.text) } ?? Self.withoutTimes(choice, settings.place, stopsEach)
+            let content = (error as? Problem).map { .message($0.text) } ?? .poppy
             return Timeline(entries: timing.finish([Entry(date: .now, choice: choice, content: content)], modes, failed: true), policy: retry)
         }
     }
@@ -113,53 +79,26 @@ struct Provider: AppIntentTimelineProvider {
         return next.addingTimeInterval(.random(in: 0..<1200)) // so that widgets do not all ask at once
     }
 
-    /// The stops, if any are known, with a hint to refresh.
-    private static func withoutTimes(_ choice: Choice, _ place: Place?, _ stopsEach: Int) -> Entry.Content {
-        let stops = Saved.expectedStops(place: place, modes: choice.shown, stopsEach: stopsEach).filter { $0.stop != nil }
-        return stops.isEmpty ? .message(refreshPrompt) : .stops(stops)
-    }
-
     /// How many stops of each mode fit. The server gives at most 4.
     fileprivate static func stopsEach(_ choice: Choice, _ family: WidgetFamily) -> Int {
         choice.selected == nil ? 1 : family == .systemLarge ? 4 : 2
     }
 
-    /// The new choice's stops, without waiting for their times.
-    private func loadingTimeline(in context: Context) -> Timeline<Entry> {
-        let choice = Choice.load()
-        let place = Settings.load().place
-        let stopsEach = Self.stopsEach(choice, context.family)
-        let stops = Saved.expectedStops(place: place, modes: choice.shown, stopsEach: stopsEach)
-        let now = Date.now
-        let pulses = 20 // longer than iOS is asked for the times
-        var entries = (0..<pulses).map { second in
-            Entry(date: now.addingTimeInterval(Double(second)), choice: choice, content: .loading(stops, dim: second % 2 == 1))
-        }
-        // If the times still have not come, show the last ones instead of loading forever.
-        let end = now.addingTimeInterval(Double(pulses))
-        if let saved = Saved.load(place: place, modes: choice.shown) {
-            entries += countdown(saved, choice, stopsEach, from: end)
-        } else {
-            entries.append(Entry(date: end, choice: choice, content: Self.withoutTimes(choice, place, stopsEach)))
-        }
-        return Timeline(entries: entries, policy: .after(now.addingTimeInterval(2)))
-    }
-
     /// One entry a minute, so the countdown runs without asking the server again.
-    private func countdown(_ saved: Saved, _ choice: Choice, _ stopsEach: Int, from start: Date = .now) -> [Entry] {
+    private func countdown(_ saved: Saved, _ choice: Choice) -> [Entry] {
+        let start = Date.now
         let end = saved.date.addingTimeInterval(Saved.usableSeconds)
         let timetable = choice.timetable ?? false
-        let withoutTimes = Self.withoutTimes(choice, saved.place, stopsEach)
         var entries = stride(from: start, to: end, by: 60).map { date in
             let modes = saved.nearby.upcoming(at: date, timetable: timetable)
             if modes.allSatisfy(\.rows.isEmpty), date.timeIntervalSince(saved.date) > Self.emptyIsTrueSeconds {
-                return Entry(date: date, choice: choice, content: withoutTimes)
+                return Entry(date: date, choice: choice, content: .poppy)
             }
             return Entry(date: date, choice: choice, content: modes.isEmpty
                 ? .message("No stops nearby.")
                 : .departures(modes, updated: saved.date))
         }
-        entries.append(Entry(date: max(start, end), choice: choice, content: withoutTimes))
+        entries.append(Entry(date: max(start, end), choice: choice, content: .poppy))
         return entries
     }
 }
@@ -201,33 +140,19 @@ private struct Busy: Error {}
 private actor Loads {
     static let shared = Loads()
     private var ofPress: [Request: Task<Loaded, Error>] = [:]
-    private var loaded: Set<Request> = []
 
     func load(_ request: Request) async throws -> Loaded {
         guard request.press != nil else { return try await Self.fetchPatiently(request) }
         if let task = ofPress[request] { return try await task.value }
         ofPress = ofPress.filter { $0.key.press == request.press } // earlier ones are no longer needed
-        loaded = loaded.filter { $0.press == request.press }
         let task = Task { try await Self.fetchPatiently(request) }
         ofPress[request] = task
         do {
-            let answer = try await task.value
-            loaded.insert(request)
-            return answer
+            return try await task.value
         } catch {
             ofPress[request] = nil // a later timeline may have more luck
             throw error
         }
-    }
-
-    /// Waits until this has been loaded, but no longer than `seconds`.
-    func isReady(_ request: Request, within seconds: Double) async -> Bool {
-        let end = Date.now.addingTimeInterval(seconds)
-        while !loaded.contains(request) {
-            if Date.now >= end { return false }
-            try? await Task.sleep(for: .seconds(0.03))
-        }
-        return true
     }
 
     /// Tries a second time if something goes wrong that may be over soon.
