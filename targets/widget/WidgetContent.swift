@@ -11,10 +11,13 @@ private let red = Color(hex: "#FF8C8C")
 struct WidgetContent: View {
     var entry: Entry
     var small: Bool
+    /// How much larger than usual the departures are.
+    var textScale = 1.0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             content
+                .environment(\.textScale, textScale)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .invalidatableContent() // dims from a press until the reload, the only sign of loading
             buttons
@@ -37,7 +40,7 @@ struct WidgetContent: View {
             Poppies()
         case let .message(text):
             Text(text)
-                .font(.system(size: small ? 12 : 14, design: .monospaced))
+                .font(.system(size: (small ? 12 : 14) * textScale, design: .monospaced))
                 .foregroundStyle(textColor)
                 .minimumScaleFactor(0.7)
         }
@@ -96,8 +99,8 @@ struct WidgetContent: View {
     private func departures(_ modes: [NearbyMode]) -> some View {
         GeometryReader { space in
             list(modes, layout: entry.choice.selected == nil
-                ? .best(for: modes, height: space.size.height, stopNames: !small)
-                : .oneMode(modes, height: space.size.height))
+                ? .best(for: modes, height: space.size.height, stopNames: !small, scale: textScale)
+                : .oneMode(modes, height: space.size.height, scale: textScale))
         }
     }
 
@@ -106,7 +109,7 @@ struct WidgetContent: View {
             ForEach(Array(zip(modes, layout.rows).enumerated()), id: \.offset) { _, item in
                 let (mode, rows) = item
                 VStack(alignment: .leading, spacing: ListLayout.lineSpacing) {
-                    if layout.stopNames { StopName(mode: mode, icon: small || entry.choice.selected == nil).frame(height: ListLayout.lineHeight) }
+                    if layout.stopNames { StopName(mode: mode, icon: small || entry.choice.selected == nil).frame(height: layout.lineHeight) }
                     ForEach(0..<rows, id: \.self) { index in
                         HStack(spacing: 6) {
                             if !layout.stopNames {
@@ -116,13 +119,13 @@ struct WidgetContent: View {
                                 RowView(row: mode.rows[index], now: entry.date, small: small)
                             } else {
                                 Text(entry.choice.timetable == true ? "No scheduled times" : "No live times")
-                                    .font(.system(size: 13, design: .monospaced))
+                                    .font(.system(size: 13 * textScale, design: .monospaced))
                                     .foregroundStyle(textColor.opacity(0.7))
                                     .lineLimit(1)
                                 Spacer(minLength: 0)
                             }
                         }
-                        .frame(height: ListLayout.lineHeight)
+                        .frame(height: layout.lineHeight)
                     }
                 }
             }
@@ -133,28 +136,29 @@ struct WidgetContent: View {
 /// Works out what fits by adding up line heights. ViewThatFits would draw every option for
 /// each minute of the countdown, which made refreshing take many seconds.
 private struct ListLayout {
-    static let lineHeight = 16.0
     static let lineSpacing = 2.0
 
     /// How many rows each stop shows, of which one is a note if it has no times. Stops after
     /// the last of these are left out.
     var rows: [Int]
     var stopNames: Bool
+    var scale: Double
 
-    var modeSpacing: Double { stopNames ? 8 : 5 }
+    var lineHeight: Double { 16 * scale }
+    var modeSpacing: Double { (stopNames ? 8 : 5) * scale }
 
-    static func best(for modes: [NearbyMode], height: Double, stopNames: Bool) -> ListLayout {
+    static func best(for modes: [NearbyMode], height: Double, stopNames: Bool, scale: Double) -> ListLayout {
         func layout(_ most: Int, _ stopNames: Bool) -> ListLayout {
-            ListLayout(rows: modes.map { min(most, max(1, $0.rows.count)) }, stopNames: stopNames)
+            ListLayout(rows: modes.map { min(most, max(1, $0.rows.count)) }, stopNames: stopNames, scale: scale)
         }
-        let named = stopNames ? [6, 5, 4, 3, 2].map { layout($0, true) } : []
+        let named = stopNames ? [10, 9, 8, 7, 6, 5, 4, 3, 2].map { layout($0, true) } : []
         let plain = [3, 2].map { layout($0, false) }
         return (named + plain).first { $0.height <= height } ?? layout(1, false)
     }
 
     /// As many stops of one mode as fit, then more rows for each in turn, nearest first.
-    static func oneMode(_ stops: [NearbyMode], height: Double) -> ListLayout {
-        var layout = ListLayout(rows: [], stopNames: true)
+    static func oneMode(_ stops: [NearbyMode], height: Double, scale: Double) -> ListLayout {
+        var layout = ListLayout(rows: [], stopNames: true, scale: scale)
         for _ in stops {
             var next = layout
             next.rows.append(1)
@@ -177,7 +181,7 @@ private struct ListLayout {
 
     private var height: Double {
         let lines = rows.map { $0 + (stopNames ? 1 : 0) }
-        return lines.reduce(0) { $0 + Double($1) * (Self.lineHeight + Self.lineSpacing) - Self.lineSpacing }
+        return lines.reduce(0) { $0 + Double($1) * (lineHeight + Self.lineSpacing) - Self.lineSpacing }
             + modeSpacing * Double(rows.count - 1)
     }
 }
@@ -185,24 +189,27 @@ private struct ListLayout {
 /// The app's icons (src/ModeIcon.tsx), named after the modes in expo-target.config.js.
 private struct ModeSymbol: View {
     var mode: Mode
+    var size = 18.0
 
     var body: some View {
-        Image(mode.rawValue).renderingMode(.template).resizable().frame(width: 18, height: 18)
+        Image(mode.rawValue).renderingMode(.template).resizable().frame(width: size, height: size)
     }
 }
 
 private struct ModeIcon: View {
+    @Environment(\.textScale) private var scale
     var mode: Mode
 
     var body: some View {
-        ModeSymbol(mode: mode)
+        ModeSymbol(mode: mode, size: 18 * scale)
             .foregroundStyle(orange)
-            .frame(width: 20)
+            .frame(width: 20 * scale)
             .accessibilityLabel(mode.label)
     }
 }
 
 private struct StopName: View {
+    @Environment(\.textScale) private var scale
     var mode: NearbyMode
     var icon: Bool
 
@@ -210,11 +217,11 @@ private struct StopName: View {
         HStack(spacing: 6) {
             if icon { ModeIcon(mode: mode.mode) }
             Text(mode.stop?.name ?? mode.mode.label)
-                .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                .font(.system(size: 13 * scale, weight: .semibold, design: .monospaced))
             Spacer(minLength: 0)
             if let meters = mode.stop?.distanceMeters {
                 Text(String(format: "%.1f mi", meters / 1609.34))
-                    .font(.system(size: 10, design: .monospaced))
+                    .font(.system(size: 10 * scale, design: .monospaced))
                     .fixedSize()
             }
         }
@@ -269,6 +276,7 @@ private struct Poppies: View {
 }
 
 private struct RowView: View {
+    @Environment(\.textScale) private var scale
     var row: Row
     var now: Date
     var small: Bool
@@ -277,13 +285,13 @@ private struct RowView: View {
         HStack(spacing: 6) {
             RoundedRectangle(cornerRadius: 1.5)
                 .fill(row.color.map(Color.init(hex:)) ?? violet)
-                .frame(width: 3, height: 13)
+                .frame(width: 3, height: 13 * scale)
             Text(small ? row.shortLabel : row.label)
                 .foregroundStyle(textColor)
             Spacer(minLength: 0)
             times.fixedSize()
         }
-        .font(.system(size: 13, design: .monospaced))
+        .font(.system(size: 13 * scale, design: .monospaced))
         .lineLimit(1)
         .accessibilityElement(children: .combine)
     }
@@ -298,6 +306,17 @@ private struct RowView: View {
                     .foregroundStyle(departure.realtime ? textColor : red)
                     .underline(!departure.realtime)
         }
+    }
+}
+
+private struct TextScaleKey: EnvironmentKey {
+    static let defaultValue = 1.0
+}
+
+private extension EnvironmentValues {
+    var textScale: Double {
+        get { self[TextScaleKey.self] }
+        set { self[TextScaleKey.self] = newValue }
     }
 }
 

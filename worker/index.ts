@@ -36,7 +36,7 @@ export interface Env {
 
 const TRANSITLAND = 'https://transit.land/api/v2/rest';
 const MAX_RADIUS_METERS = 25_000; // the widest search the app makes
-const MAX_NEARBY_STOPS = 6; // the app shows up to 6, and the widget 4
+const MAX_NEARBY_STOPS = 6; // the app and the extra-large widget show up to 6
 const HOUR_MS = 3_600_000;
 const STALE_MS = HOUR_MS / 2; // how old an answer may be when there is no newer one
 // 511 allows 60 requests an hour.
@@ -176,7 +176,7 @@ function dayOf(time: number): number {
 
 // Enough departures of each line to count down from for an hour without asking again.
 const NEARBY_PER_ROW = 12;
-// The widget shows up to 4 stops of a mode, and names these while it loads them.
+// The large widget shows up to 4 stops of a mode, and names these while it loads them.
 const WIDGET_STOPS = 4;
 const OTHER_STOPS = WIDGET_STOPS - 1;
 

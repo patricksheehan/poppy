@@ -24,7 +24,7 @@ jobs:
 
   # Catches Swift mistakes in the iOS widget before the much slower iOS build.
   widget:
-    runs-on: macos-latest
+    runs-on: xcode-27 # its SDK has the extra-large widget
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -77,7 +77,7 @@ jobs:
     needs: [check, widget]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     # Free for public repositories, unlike builds on Expo's servers.
-    runs-on: macos-latest
+    runs-on: xcode-27 # its SDK has the extra-large widget
     timeout-minutes: 90
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
