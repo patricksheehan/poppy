@@ -17,21 +17,32 @@ jobs:
           codesign -s - b/W.app
           xcrun simctl list devices available
           ID=$(xcrun simctl list devices available | grep 'iPhone 17 (' | tail -1 | grep -oE '[0-9A-F-]{36}')
-          echo "ID=$ID" >> "$GITHUB_ENV"
           xcrun simctl boot $ID; xcrun simctl bootstatus $ID
           xcrun simctl install $ID b/W.app
           for w in all all-small one one-small poppy large; do
             SIMCTL_CHILD_WHICH=$w xcrun simctl launch --terminate-running-process $ID tmp.w; sleep 6
             xcrun simctl io $ID screenshot shots/$w.png
           done
-      - uses: actions/upload-artifact@v4
+      - name: Print the pictures
         if: always()
-        with: { name: widget, path: shots }
+        run: |
+          for p in shots/*.png; do
+            sips -s format jpeg -s formatOptions 60 --resampleWidth 600 $p --out p.jpg >/dev/null
+            echo "PIC $(basename $p .png) $(base64 -i p.jpg | tr -d '\n')"
+          done
+  app:
+    runs-on: xcode-27
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - name: Build and open the app
         run: |
+          mkdir -p shots
+          ID=$(xcrun simctl list devices available | grep 'iPhone 17 (' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot $ID
           npx expo prebuild --platform ios
           set -o pipefail
           xcodebuild -workspace ios/Poppy.xcworkspace -scheme Poppy -configuration Release -sdk iphonesimulator -destination "id=$ID" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO 2>&1 | tee x.log | grep -E "error:|BUILD" 
@@ -41,6 +52,10 @@ jobs:
           xcrun simctl spawn $ID launchctl list | grep -i poppy
       - if: failure()
         run: tail -60 x.log
-      - uses: actions/upload-artifact@v4
+      - name: Print the pictures
         if: always()
-        with: { name: app, path: shots }
+        run: |
+          for p in shots/*.png; do
+            sips -s format jpeg -s formatOptions 60 --resampleWidth 600 $p --out p.jpg >/dev/null
+            echo "PIC $(basename $p .png) $(base64 -i p.jpg | tr -d '\n')"
+          done
