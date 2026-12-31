@@ -67,7 +67,7 @@ struct Provider: AppIntentTimelineProvider {
             if let saved = Saved.load(place: settings.place, modes: modes) {
                 return Timeline(entries: timing.finish(countdown(saved, choice), modes, failed: true), policy: retry)
             }
-            let content = (error as? Problem).map { .message($0.text) } ?? .poppy
+            let content: Entry.Content = (error as? Problem).map { .message($0.text) } ?? .poppy
             return Timeline(entries: timing.finish([Entry(date: .now, choice: choice, content: content)], modes, failed: true), policy: retry)
         }
     }
