@@ -120,13 +120,19 @@ Until `EXPO_TOKEN` exists, the iOS step is skipped.
 
 In between, when Transitland no longer knows a station in the list, Poppy looks up the stops nearby instead. The server's `/status` lists such stations under `gone`. Copies of the app with an older list still get the right stops from the server.
 
+### Live times without waiting
+
+With an `API_KEY_511`, the server gets 511's live times for the whole Bay Area every 60 seconds, while it has had visitors in the last day. It is published with the timetables of all stops for the next 10 days, which `scripts/timetables.ts` makes. So it answers without asking anyone, except where bus stops are, which it asks Transitland. `/status` says how old the live times are, as `feedAgeSeconds`.
+
+`.github/workflows/server.yml` makes the timetables again each day and publishes the server. When 511 fails, or an agency has just changed its timetable, or without that key, the server asks Transitland for times.
+
 ### Monitoring
 
 `.github/workflows/live.yml` checks four times a day that the server gives upcoming departures and that the website loads. On the 1st of each month it also sends a fresh build to TestFlight, where builds expire after 90 days. In a fork, change the addresses in it.
 
 `.github/workflows/quota.yml` asks the server once a day whether it has reached the monthly limit. If so, it opens an issue assigned to the repository's owner, once a month, and closes it when requests are available again. In a fork, change the address in it. The live check may fail then too, because the server has no new departures to give.
 
-When the live check, the quota check, the station list or CI on `main` fails, `alert.yml` opens an issue assigned to the repository's owner, which GitHub emails to them. It closes the issue once the workflow passes again. To test this, run "Live check" from the Actions tab with "Fail on purpose" ticked.
+When the live check, the quota check, the station list, the daily server update or CI on `main` fails, `alert.yml` opens an issue assigned to the repository's owner, which GitHub emails to them. It closes the issue once the workflow passes again. To test this, run "Live check" from the Actions tab with "Fail on purpose" ticked.
 
 ## Code
 
@@ -151,7 +157,7 @@ Run `npm test` and `npm run typecheck` to check changes.
 
 `worker/bench.ts` lists the other options, such as `--mode bus`.
 
-**Live times without waiting.** With an `API_KEY_511`, the server gets 511's live times for the whole Bay Area every 65 seconds while it has had visitors in the last day, and each stop's timetable from Transitland about twice a day. It then answers without asking anyone. Without that key, or when 511 fails, it asks Transitland each time. `/status` says how old the live times are, as `feedAgeSeconds`. `npm run bench -- --live --feed` times it, with Transitland's copy of the feed. See `worker/liveFeed.ts`.
+`npm run bench -- --live --feed` times the server as it is with an `API_KEY_511`. For that, unzip 511's [timetables](https://api.511.org/transit/datafeeds?operator_id=RG) and run `node scripts/timetables.ts <that folder> worker/timetables`.
 
 **Everything, on an iPhone.** Only debug builds (`npx expo run:ios --device`) show how long the last load took, at the bottom of the widget:
 

@@ -6,10 +6,12 @@
 import { toRows } from '../core/departures.ts';
 import { createNearbyLoader } from '../core/nearby.ts';
 import { STATIONS } from '../core/stationList.ts';
-import { isEncodedStationId } from '../core/stations.ts';
+import { isEncodedStationId, stationId } from '../core/stations.ts';
+import { BAY_AREA_FEED } from '../core/stopNames.ts';
 import type { LeftOut, StopGroup } from '../core/transitland.ts';
 import { MODES, type LatLon, type Mode } from '../core/types.ts';
-import { FEED_511, readFeed, type Live, TIMETABLE_SECONDS, type Timetable, toTimetable, withLiveTimes } from './liveFeed.ts';
+import { departuresFrom, FEED_511, readFeed, type Live } from './liveFeed.ts';
+import { fileOf, type TimetableFile } from './timetable.ts';
 
 export interface Env {
   TRANSITLAND_API_KEY: string;
@@ -17,6 +19,8 @@ export interface Env {
   TRANSITLAND_URL?: string;
   /** Optional: turns on liveFeed.ts. */
   API_KEY_511?: string;
+  /** The files that scripts/timetables.ts makes, for liveFeed.ts. */
+  TIMETABLES?: Pick<Fetcher, 'fetch'>;
   /** Only for bench.ts: where to get the same feed without that key. */
   FEED_URL?: string;
   /** Separated by spaces. */
@@ -36,8 +40,9 @@ const MAX_NEARBY_STOPS = 6; // the app shows up to 6, and the widget 4
 const HOUR_MS = 3_600_000;
 const STALE_MS = HOUR_MS / 2; // how old an answer may be when there is no newer one
 // 511 allows 60 requests an hour.
-const FEED_EVERY_MS = 65_000;
+const FEED_EVERY_MS = 60_000;
 const FEED_USABLE_MS = 180_000;
+const FILES_KEPT = 60; // about 50 KB each, in memory
 /** Without visitors for this long, the feed is no longer kept up to date. */
 const FEED_IDLE_MS = 24 * HOUR_MS;
 const BUSY = 'Poppy is busy. Try again later.';
@@ -89,7 +94,7 @@ export function parseLookup(url: URL): Lookup | undefined {
     // Not encoded, because on the way from Cloudflare to Transitland that seems to happen
     // again ("%253A"), and then no station is found. The ids need no encoding.
     const id = decodeURIComponent(departures[1]);
-    return { path: `/stops/${id}${DEPARTURES}`, cacheSeconds: 45 };
+    return { path: `/stops/${id}/departures?next=7200&limit=200`, cacheSeconds: 45 };
   }
   if (url.pathname !== '/stops') return undefined;
 
@@ -218,7 +223,7 @@ export class TransitCache {
   private storage: DurableObjectStorage;
   private env: Env;
   private pending = new Map<string, Promise<Answer>>();
-  private updating = new Set<string>();
+  private files = new Map<number, Promise<TimetableFile>>();
   private spending?: Promise<Spending | undefined>;
   private month?: Promise<Month>;
   /** Listed stations that Transitland did not have, since this instance started. */
@@ -257,15 +262,28 @@ export class TransitCache {
     let updatedAt = Date.now();
     let busy = false;
     const { stations: leftOut } = await this.loadLeftOut();
+    /** GTFS stop_ids by Transitland's ids. */
+    const stopIds = new Map(STATION_IDS);
     const leftOutBefore = JSON.stringify([...leftOut]);
     const load = createNearbyLoader({
       request: async (path, params) => {
+        const stop = /^\/stops\/([^/]+)\/departures$/.exec(path)?.[1];
+        const stopId = stop && stopIds.get(decodeURIComponent(stop));
+        const known = stopId && this.usesFeed ? await this.fromFeed(stopId) : undefined;
+        if (known) {
+          updatedAt = Math.min(updatedAt, known.fetchedAt);
+          return known.json;
+        }
         const lookup = parseLookup(new URL(`https://cache${path}?${new URLSearchParams(params)}`));
         if (!lookup) throw new Error('Not found');
         const { status, body, fetchedAt } = await this.answer(lookup, visitor);
         const json = JSON.parse(body);
         if (status === 429) busy = true;
         if (status !== 200) throw new Error(json.error);
+        for (const found of path === '/stops' ? json.stops ?? [] : []) {
+          if (found.feed_version?.feed?.onestop_id !== BAY_AREA_FEED) continue;
+          for (const place of [found, found.parent]) if (place) stopIds.set(String(place.id), place.stop_id);
+        }
         if (path !== '/stops') updatedAt = Math.min(updatedAt, fetchedAt ?? updatedAt);
         return json;
       },
@@ -295,27 +313,37 @@ export class TransitCache {
     }
   }
 
-  /** From the live feed if possible, so without waiting for Transitland. */
-  private async answer(lookup: Lookup, visitor: string): Promise<Answer> {
-    if (!this.usesFeed || !lookup.path.endsWith(DEPARTURES)) return this.ask(lookup, visitor);
+  /** From the live feed and the timetable, so without waiting for Transitland. */
+  private async fromFeed(stopId: string): Promise<{ json: any; fetchedAt: number } | undefined> {
     const now = Date.now();
-    const [feed, timetable] = await Promise.all([
-      this.loadFeed(),
-      this.storage.get<Timetable>(TIMETABLE + lookup.path),
-      this.keepFeed(),
-    ]);
-    // Early enough that tomorrow's trips are known before they are needed.
-    if (!timetable || timetable.until - now < TIMETABLE_SECONDS * 500) {
-      this.updateTimetable(lookup, visitor).catch((e) => console.error('Could not get a timetable', e));
+    const [feed, file] = await Promise.all([this.loadFeed(), this.loadFile(fileOf(stopId)), this.keepFeed()]);
+    const table = file?.stops[stopId];
+    if (!feed || !table || now - feed.fetchedAt > FEED_USABLE_MS) return undefined;
+    const json = departuresFrom(stopId, table, file.days, feed.live, now);
+    return json && { json, fetchedAt: feed.fetchedAt };
+  }
+
+  private async loadFile(number: number): Promise<TimetableFile | undefined> {
+    let file = this.files.get(number);
+    if (!file) {
+      file = this.env.TIMETABLES!.fetch(`https://timetables/${number}.json`).then((response) => {
+        if (!response.ok) throw new Error(`No timetable file ${number}`);
+        return response.json<TimetableFile>();
+      });
+      if (this.files.size >= FILES_KEPT) this.files.delete(this.files.keys().next().value!);
+      this.files.set(number, file);
     }
-    if (!feed || now - feed.fetchedAt > FEED_USABLE_MS || !timetable?.stops || timetable.until < now) {
-      return this.ask(lookup, visitor);
+    try {
+      return await file;
+    } catch (e) {
+      console.error(e);
+      this.files.delete(number);
+      return undefined;
     }
-    return { status: 200, body: JSON.stringify(withLiveTimes(timetable.stops, feed.live, now)), fetchedAt: feed.fetchedAt };
   }
 
   private get usesFeed(): boolean {
-    return Boolean(this.env.API_KEY_511 || this.env.FEED_URL);
+    return Boolean((this.env.API_KEY_511 || this.env.FEED_URL) && this.env.TIMETABLES);
   }
 
   /** The last one. Stored, because Cloudflare stops this instance when nobody asks for a while. */
@@ -350,23 +378,8 @@ export class TransitCache {
     await this.storage.put(FEED, { bytes, fetchedAt });
   }
 
-  /** Costs one request to Transitland for each stop that is used, about twice a day. */
-  private async updateTimetable({ path }: Lookup, visitor: string): Promise<void> {
-    const key = TIMETABLE + path;
-    if (this.updating.has(key)) return;
-    this.updating.add(key);
-    try {
-      if (!this.spend(await this.loadSpending(), await this.loadMonth(), visitor)) return;
-      const long = path.replace(DEPARTURES, `/departures?next=${TIMETABLE_SECONDS}&limit=1000`);
-      const { status, body } = await this.request(long);
-      if (status === 200) await this.storage.put(key, toTimetable(JSON.parse(body), Date.now()));
-    } finally {
-      this.updating.delete(key);
-    }
-  }
-
   /** Falls back on an older answer when Transitland fails or too much has been spent. */
-  private async ask(lookup: Lookup, visitor: string): Promise<Answer> {
+  private async answer(lookup: Lookup, visitor: string): Promise<Answer> {
     const spending = await this.loadSpending();
     const month = await this.loadMonth();
     const saved = await this.storage.get<Saved>(lookup.path);
@@ -500,16 +513,14 @@ export class TransitCache {
     let left = false;
     while (true) {
       // A few at a time, because answers can be large.
-      const batch = await this.storage.list<Saved | Spending | Timetable>({ startAfter: after, limit: 20 });
+      const batch = await this.storage.list<Saved | Spending>({ startAfter: after, limit: 20 });
       if (batch.size === 0) break;
       for (const [key, value] of batch) {
         after = key;
         if ([MONTH, LEFT_OUT, FEED, FEED_USED].includes(key)) continue; // small, and used again
         const keep = 'day' in value
           ? value.day === dayOf(Date.now())
-          : 'until' in value
-            ? value.until > Date.now()
-            : Date.now() - value.fetchedAt < HOUR_MS;
+          : Date.now() - value.fetchedAt < HOUR_MS;
         if (keep) left = true;
         else await this.storage.delete(key);
       }
@@ -518,12 +529,12 @@ export class TransitCache {
   }
 }
 
+const STATION_IDS = STATIONS.flatMap(([id, , , , lines]) => [id, ...Object.values(lines).flatMap(([, platforms]) => platforms)])
+  .map((id): [string, string] => [stationId(id), id]);
 const MONTH = 'month';
 const LEFT_OUT = 'leftOut';
 const FEED = 'feed';
 const FEED_USED = 'feedUsed';
-const TIMETABLE = 'timetable '; // and the path of the usual answer
-const DEPARTURES = '/departures?next=7200&limit=200';
 const SPENDING = 'spending'; // cached answers have keys that start with a slash
 
 function nameAndDistance({ name, distanceMeters }: StopGroup) {

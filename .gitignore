@@ -112,3 +112,4 @@ sign/.env
 .wrangler/
 .dev.vars
 /worker/.bench/
+/worker/timetables/*.json

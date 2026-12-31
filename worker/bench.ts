@@ -4,12 +4,12 @@
 //   npm run bench -- --record   asks Transitland, and keeps its answers and how long they took
 //   npm run bench               replays those: the same each time, and costs no requests
 //   npm run bench -- --live     asks Transitland again, to confirm an improvement
-//   npm run bench -- --live --feed   uses liveFeed.ts: each place again, once the server
-//                                    has the live feed and the stops' timetables (about 80 requests)
+//   npm run bench -- --live --feed   as when the server has an API_KEY_511: see liveFeed.ts.
+//                                    Needs the files that scripts/timetables.ts makes
 //
 // Also: --place Powell, --mode bus, --stops 4 (as the large widget), --runs 5, and --delay 300, which replays
 // with every answer taking 300 ms, to compare only how many must wait for each other.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { MODES } from '../core/types.ts';
@@ -74,9 +74,20 @@ const asksTransitland = options.record || options.live;
 const key = asksTransitland ? readKey() : 'none';
 const recording = asksTransitland ? { at: realNow(), answers: {} } : readRecording();
 
-const feedEnv = { TRANSITLAND_API_KEY: key, FEED_URL };
-const stored = new Map<string, any>();
 let asked = 0; // of Transitland itself
+const stored = new Map<string, any>();
+const feedEnv = {
+  TRANSITLAND_API_KEY: key,
+  FEED_URL,
+  TIMETABLES: { fetch: async (url: string) => new Response(readFileSync(new URL(`timetables${new URL(url).pathname}`, import.meta.url))) },
+};
+if (options.feed) {
+  if (!existsSync(new URL('timetables/0.json', import.meta.url))) fail('Run scripts/timetables.ts first.');
+  globalThis.fetch = (input) => ask('', String(input));
+  stored.set('feedUsed', realNow());
+  await setUp(true, feedEnv, stored).cache.alarm();
+  globalThis.fetch = realFetch;
+}
 if (options.record) {
   for (const [name, lat, lon] of PLACES) {
     await time(name, lat, lon, stopsEach, record);
@@ -90,7 +101,6 @@ const all: number[] = [];
 console.log(`${'ms'.padStart(6)} ${'requests'.padStart(9)} ${'rounds'.padStart(7)}  place`);
 for (const [name, lat, lon] of PLACES) {
   const results: Run[] = [];
-  if (options.feed) await prepare(name, lat, lon);
   for (let i = 0; i < runs; i++) {
     results.push(await time(name, lat, lon, stopsEach, options.live ? ask : replay));
   }
@@ -106,23 +116,7 @@ console.log(`\nMedian ${Math.round(median(all))} ms, slowest ${Math.round(Math.m
 console.log('This leaves out finding the location, and the way from the phone to the server and back.');
 if (options.live) console.log(`Used ${asked} requests to Transitland.`);
 
-/** Has the server get what it would have by the second visit. */
-async function prepare(name: string, lat: number, lon: number): Promise<void> {
-  let waiting = 0;
-  globalThis.fetch = (input) => {
-    waiting++;
-    return ask('', String(input)).finally(() => waiting--);
-  };
-  const { get, cache } = setUp(true, feedEnv, stored);
-  await get(`/nearby?lat=${lat}&lon=${lon}&modes=${options.mode}&stops=${stopsEach}`);
-  await cache.alarm();
-  while (waiting > 0) await sleep(50); // the timetables, which big stations take longer for
-  await sleep(200);
-  globalThis.fetch = realFetch;
-  for (const key of stored.keys()) if (key.startsWith('/')) stored.delete(key); // the usual answers
-}
-
-/** One answer from a server that has nothing cached, or with --feed only what that keeps. Any failure ends the program. */
+/** One answer from a server that has nothing cached, except the live feed with --feed. Any failure ends the program. */
 async function time(
   name: string,
   lat: number,

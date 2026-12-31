@@ -1,84 +1,77 @@
-// Live times for the whole Bay Area from one file, which the server keeps getting,
-// so that nobody has to wait for them. The timetable of each stop comes from Transitland,
-// about once a day. Together they make the answer that Transitland gives for a stop.
-import { BAY_AREA_FEED } from '../core/stopNames.ts';
+// Live times for the whole Bay Area from one file, which the server keeps getting, and the
+// timetables that scripts/timetables.ts makes. Together they give what Transitland would for
+// a stop, so that nobody has to wait for it.
+import { stationId } from '../core/stations.ts';
+import type { StopTable } from './timetable.ts';
 
 /** GTFS Realtime TripUpdates of every agency (RG). Transitland uses the same. */
 export const FEED_511 = 'https://api.511.org/transit/TripUpdates?agency=RG';
 
 const DAY_MS = 86_400_000;
 const ANSWER_MS = 7_200_000; // as in parseLookup
+const SOON_MS = 1_800_000;
 
-/** Trips by GTFS trip_id. Null when cancelled, or else times by stop_id. */
-export type Live = Map<string, Map<string, StopTime[]> | null>;
+export interface Live {
+  /** By GTFS trip_id. Null when cancelled, or else times by stop_id. */
+  trips: Map<string, Map<string, StopTime[]> | null>;
+  /** GTFS route_ids of the trips. */
+  routes: Set<string>;
+}
 
 interface StopTime {
   /** Unix milliseconds. Undefined when the stop is skipped. */
   time?: number;
 }
 
-/** Transitland's answer for the next 27 hours, with only what core/transitland.ts reads. */
-export interface Timetable {
-  /** Undefined for a stop that is not in the feed, e.g. in another region. */
-  stops?: any[];
-  /** When it runs out. */
-  until: number;
-  fetchedAt: number;
-}
-
-export const TIMETABLE_SECONDS = 27 * 3600;
-
-export function toTimetable(json: any, now: number): Timetable {
-  const trim = (stop: any): any => ({
-    id: stop.id,
-    stop_id: stop.stop_id,
-    departures: (stop.departures ?? []).map((d: any) => ({
-      service_date: d.service_date,
-      stop_sequence: d.stop_sequence,
-      stop_headsign: d.stop_headsign ?? undefined,
-      departure: { scheduled_utc: d.departure?.scheduled_utc },
-      trip: {
-        trip_id: d.trip.trip_id,
-        trip_headsign: d.trip.trip_headsign,
-        direction_id: d.trip.direction_id,
-        route: {
-          route_type: d.trip.route.route_type,
-          route_short_name: d.trip.route.route_short_name,
-          route_long_name: d.trip.route.route_long_name,
-          route_color: d.trip.route.route_color,
-        },
-      },
-    })),
-    children: stop.children?.map(trim),
-  });
-  const stops = json.stops ?? [];
-  const isInFeed = stops.length > 0 && stops.every((s: any) => s.feed_version?.feed?.onestop_id === BAY_AREA_FEED);
-  return { stops: isInFeed ? stops.map(trim) : undefined, fetchedAt: now, until: now + TIMETABLE_SECONDS * 1000 - ANSWER_MS };
-}
-
-/** The timetable's next two hours with live times, in the form in which Transitland gives them. */
-export function withLiveTimes(stops: any[], live: Live, now: number): { stops: any[] } {
-  const fill = (stop: any): any => ({
-    ...stop,
-    departures: stop.departures.flatMap((d: any) => {
-      const scheduled = Date.parse(d.departure.scheduled_utc);
-      if (scheduled > now + ANSWER_MS) return [];
-      const trip = live.get(d.trip.trip_id);
-      if (trip === null && Math.abs(scheduled - now) < DAY_MS / 2) return [];
-      // The same trip runs every day, so it may be another day's.
-      const found = trip?.get(stop.stop_id)?.find(({ time }) => Math.abs((time ?? now) - scheduled) < DAY_MS / 2);
-      if (found && found.time === undefined) return [];
-      if ((found?.time ?? scheduled) < now - 60_000) return [];
-      return [found ? { ...d, departure: { ...d.departure, estimated_utc: new Date(found.time!).toISOString() } } : d];
+/**
+ * A stop's next two hours, in the form in which Transitland gives them. Undefined when these
+ * cannot tell: after the timetable's last day, or when it has other trips than the feed,
+ * because an agency has just changed it.
+ */
+export function departuresFrom(stopId: string, table: StopTable, days: number[], live: Live, now: number): { stops: any[] } | undefined {
+  if (now + ANSWER_MS > days.at(-1)! + DAY_MS) return undefined;
+  let due = 0;
+  let isKnown = false;
+  const fill = (id: string, { lines, services, trips, children }: StopTable): any => ({
+    id: stationId(id),
+    stop_id: id,
+    departures: trips.flatMap(([tripId, seconds, line, service, sequence]) => {
+      const [type, name, longName, color, headsign, direction, route] = lines[line];
+      const trip = live.trips.get(tripId);
+      if (trip !== undefined) isKnown = true; // at any time of the day
+      return services[service].flatMap((day) => {
+        const scheduled = days[day] + seconds * 1000;
+        // One may be very late, but not by half a day.
+        if (scheduled > now + ANSWER_MS || scheduled < now - DAY_MS / 2) return [];
+        if (scheduled > now && scheduled < now + SOON_MS && live.routes.has(route)) due++;
+        if (trip === null) return [];
+        // The same trip runs every day, so it may be another day's.
+        const found = trip?.get(id)?.find(({ time }) => Math.abs((time ?? now) - scheduled) < DAY_MS / 2);
+        if (found && found.time === undefined) return [];
+        if ((found?.time ?? scheduled) < now - 60_000) return [];
+        return [{
+          service_date: String(days[day]),
+          stop_sequence: sequence,
+          departure: {
+            scheduled_utc: new Date(scheduled).toISOString(),
+            estimated_utc: found && new Date(found.time!).toISOString(),
+          },
+          trip: {
+            trip_id: tripId, trip_headsign: headsign, direction_id: direction,
+            route: { route_type: type, route_short_name: name, route_long_name: longName, route_color: color },
+          },
+        }];
+      });
     }),
-    children: stop.children?.map(fill),
+    children: children && Object.entries(children).map(([child, t]) => fill(child, t)),
   });
-  return { stops: stops.map(fill) };
+  const stop = fill(stopId, table);
+  return due >= 2 && !isKnown ? undefined : { stops: [stop] };
 }
 
 /** Reads the protocol buffer, which takes about 15 ms. Throws if it is something else. */
 export function readFeed(bytes: Uint8Array): Live {
-  const live: Live = new Map();
+  const live: Live = { trips: new Map(), routes: new Set() };
   let hasHeader = false;
   for (const [field, value] of fields(bytes)) {
     if (field === 1) hasHeader = true;
@@ -92,6 +85,7 @@ export function readFeed(bytes: Uint8Array): Live {
       if (part === 1) {
         for (const [k, v] of fields(content)) {
           if (k === 1) tripId = text(v);
+          if (k === 5) live.routes.add(text(v));
           if (k === 4) cancelled = v === 3 || v === 7; // CANCELED, DELETED
         }
       } else if (part === 2) {
@@ -112,7 +106,7 @@ export function readFeed(bytes: Uint8Array): Live {
         stops.set(stopId, times);
       }
     }
-    if (tripId) live.set(tripId, cancelled ? null : stops);
+    if (tripId) live.trips.set(tripId, cancelled ? null : stops);
   }
   if (!hasHeader) throw new Error('Not a feed');
   return live;

@@ -16,6 +16,8 @@
     "VISITOR_DAILY_REQUESTS": 640,
     "VISITOR_HOURLY_REQUESTS": 640
   },
+  // Made by scripts/timetables.ts. Only for the server itself: visitors always reach index.ts.
+  "assets": { "directory": "timetables", "binding": "TIMETABLES", "run_worker_first": true },
   "durable_objects": {
     "bindings": [{ "name": "CACHE", "class_name": "TransitCache" }]
   },

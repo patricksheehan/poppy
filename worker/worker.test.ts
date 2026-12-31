@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { network, parseLookup } from './index.ts';
 import { setUp } from './local.ts';
+import type { StopTable } from './timetable.ts';
 
 const realFetch = globalThis.fetch;
 const realNow = Date.now;
@@ -344,7 +345,7 @@ test('live feed: once it and the timetable are there, nobody waits for Transitla
   Date.now = () => now;
   const at = (minutes: number) => now + minutes * 60_000;
   const trip = (id: string, ...rest: [number, number | string | Buffer][]) =>
-    message([1, id], [3, message([1, message([1, id])], ...rest)]);
+    message([1, id], [3, message([1, message([1, id], [5, 'SF:N'])], ...rest)]);
   const stopTime = (stop: string, minutes: number) => [2, message([3, message([2, at(minutes) / 1000])], [4, stop])] as [number, Buffer];
   const feed = message(
     [1, message([1, '2.0'], [3, now / 1000])],
@@ -353,10 +354,17 @@ test('live feed: once it and the timetable are there, nobody waits for Transitla
     [2, message([1, 'x'], [3, message([1, message([1, 'cancelled'], [4, 3])])])],
     [2, trip('skipped', [2, message([4, '14448'], [5, 1])])],
   );
-  const departure = (id: string, minutes: number) => ({
-    service_date: '2026-12-30', stop_sequence: 1, departure: { scheduled_utc: new Date(at(minutes)).toISOString() },
-    trip: { trip_id: id, trip_headsign: id, direction_id: 0, route: { route_short_name: 'N', route_type: 0 } },
-  });
+  const empty: StopTable = { lines: [], services: [], trips: [] };
+  const midnight = Date.parse('2026-12-30T08:00:00Z');
+  const seconds = (minutes: number) => (at(minutes) - midnight) / 1000;
+  const table: StopTable = {
+    lines: ['late', 'plain', 'cancelled', 'skipped', 'tomorrow', 'gone'].map((to) => [0, 'N', '', '', to, '0', 'SF:N']),
+    services: [[0, 1]],
+    trips: [
+      ['late', seconds(-2), 0, 0, 1], ['plain', seconds(20), 1, 0, 1], ['cancelled', seconds(8), 2, 0, 1],
+      ['skipped', seconds(9), 3, 0, 1], ['tomorrow', seconds(24 * 60 - 5), 4, 0, 1], ['gone', seconds(-2), 5, 0, 1],
+    ],
+  };
   const calls: string[] = [];
   let feedWorks = true;
   globalThis.fetch = (async (input: any, init: any) => {
@@ -366,21 +374,16 @@ test('live feed: once it and the timetable are there, nobody waits for Transitla
       return feedWorks ? new Response(new Uint8Array(feed)) : new Response('', { status: 500 });
     }
     calls.push(url.pathname + url.search);
-    const stop_id = decodeURIComponent(url.pathname).split('/').at(-2)!.split(':').at(-1);
-    return Response.json({ stops: [{
-      id: 1, stop_id, feed_version: { feed: { onestop_id: 'f-sf~bay~area~rg' } },
-      departures: stop_id === '14448'
-        ? [departure('late', -2), departure('plain', 20), departure('cancelled', 8), departure('skipped', 9), departure('tomorrow', 24 * 60), departure('gone', -2)]
-        : [],
-    }] });
+    return Response.json({ stops: [{ departures: [] }] });
   }) as any;
+  const TIMETABLES = {
+    fetch: async () => Response.json({ days: [midnight, midnight + 24 * HOUR], stops: { 14448: table, 14447: empty, 14006: empty } }),
+  };
   const N = '/nearby?lat=37.7694&lon=-122.4292&modes=lightRail&stops=1';
-  const env = { API_KEY_511: 'key511' };
+  const env = { API_KEY_511: 'key511', TIMETABLES };
   const { get, cache, stored } = setUp(true, env);
   await get(N);
   await cache.alarm();
-  await new Promise((done) => setTimeout(done)); // the timetables, which nobody waited for
-  assert.ok(calls.some((path) => path.includes('next=97200')));
 
   calls.length = 0;
   const rows = async (from = get) => ((await (await from(N)).json()) as any).modes[0].rows
@@ -391,6 +394,13 @@ test('live feed: once it and the timetable are there, nobody waits for Transitla
   assert.deepEqual(calls, []);
 
   assert.equal(((await (await get('/status')).json()) as any).feedAgeSeconds, 0);
+
+  // An agency changed its timetable, so that the trips have other names: it asks Transitland.
+  table.trips = table.trips.map(([id, ...rest]) => [`${id} 2`, ...rest]);
+  for (const key of stored.keys()) if (key.startsWith('/')) stored.delete(key);
+  await setUp(true, env, stored).get(N);
+  assert.deepEqual((calls as string[]).map((path) => path.split('?')[0]), ['/api/v2/rest/stops/f-sf~bay~area~rg:14448/departures']);
+  calls.length = 0;
 
   // Without a recent feed, it asks Transitland as before.
   feedWorks = false;
