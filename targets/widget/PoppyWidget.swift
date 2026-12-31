@@ -10,7 +10,21 @@ struct PoppyWidget: Widget {
         }
         .configurationDisplayName("Departures")
         .description("The next light rail, subway, train and bus near you.")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .supportedFamilies(Self.families)
+    }
+
+    private static var families: [WidgetFamily] {
+        let families: [WidgetFamily] = [.systemSmall, .systemMedium, .systemLarge]
+        if #available(iOS 27.0, *) { return families + [.systemExtraLargePortrait] }
+        return families
+    }
+}
+
+extension WidgetFamily {
+    /// Fills a page of an iPhone's Home Screen. New in iOS 27.
+    var isExtraLarge: Bool {
+        if #available(iOS 27.0, *) { return self == .systemExtraLargePortrait }
+        return false
     }
 }
 
@@ -70,7 +84,7 @@ struct EntryView: View {
     var entry: Entry
 
     var body: some View {
-        WidgetContent(entry: entry, small: family == .systemSmall)
+        WidgetContent(entry: entry, small: family == .systemSmall, textScale: family.isExtraLarge ? 15.0 / 13 : 1)
             .containerBackground(navy, for: .widget)
     }
 }

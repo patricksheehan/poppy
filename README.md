@@ -38,7 +38,7 @@ With your own key, a refresh uses about 7 requests, or a few more when you have 
 
 ### iOS widget
 
-Shows the same departures on the Home Screen, in three sizes. It needs iOS 17 and a server (see Deployment), and you have to open the app once first. When you add it, allow it to use your location, or enter an address in the app.
+Shows the same departures on the Home Screen, in four sizes. The extra-large one fills a page and needs an iPhone with iOS 27. The others need iOS 17. All need a server (see Deployment), and you have to open the app once first. When you add it, allow it to use your location, or enter an address in the app.
 
 Its buttons choose what it shows, as in the app, and the two share one choice, including scheduled times. The small size has no room for them and just follows. The buttons do nothing while the phone is locked. After a press, what it shows is dimmed until the new times have loaded. It does not draw a separate loading state, because iOS may take long to draw a widget a second time.
 
@@ -46,7 +46,7 @@ To see it without unlocking, add it to the Today View, then swipe right on the L
 
 It counts down by itself, and refreshes at about 7:00 and 16:00 local time, after you have moved far enough for iOS to notice, and when you close the app. iOS decides exactly when. Once the times are an hour old or have run out, it shows a poppy instead. Tap the button at the bottom to get new times at once; iOS ignores it while the phone is locked. Each refresh uses about 7 to 10 requests of the server's monthly quota, so the two daily ones use about 400 to 600 a month, and moves and taps add to that.
 
-The widget is written in Swift and does not run in Expo Go. On a Mac with Xcode, run `npx expo run:ios`.
+The widget is written in Swift and does not run in Expo Go. On a Mac with Xcode 27, run `npx expo run:ios`.
 
 ## LED sign
 
