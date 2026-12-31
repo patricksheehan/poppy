@@ -27,6 +27,7 @@ import { Bar } from './Bar';
 import { PRIVACY_URL, SERVER_URL, SUPPORT_URL, TERMS_URL, TRANSITLAND_TERMS_URL } from './config';
 import { KeyForm } from './KeyForm';
 import { ModeIcon } from './ModeIcon';
+import { Poppies } from './Poppies';
 import { colors, text } from './theme';
 import { useApiKey } from './useApiKey';
 import { useChoice } from './useChoice';
@@ -113,6 +114,7 @@ function Departures(props: DeparturesProps) {
     selected ? stops : 1,
   );
   const mayHaveMore = selected && complete && nearby?.length === stops && stops < MAX_STOPS;
+  const noTimes = nearby?.every((n) => toRows(chooseTimes(n.departures, choice.timetable), now).length === 0);
   const [enteringAddress, setEnteringAddress] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
   const showForm = !demo && (enteringAddress || locationFailed);
@@ -243,6 +245,7 @@ function Departures(props: DeparturesProps) {
             )}
             {showForm && <AddressForm onChoose={changePlace} />}
             {!nearby && !error && !showForm && <ActivityIndicator color={colors.orange} style={styles.spinner} />}
+            {noTimes && !loading && !showForm && <Poppies />}
             {nearby?.map((n) => (
               <StopSection
                 key={`${n.mode} ${n.stop?.stopIds[0]}`}

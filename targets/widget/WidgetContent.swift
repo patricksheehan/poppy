@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 // The app's colors (src/theme.ts).
 private let orange = Color(hex: "#FA8205")
@@ -287,46 +288,44 @@ private struct StopName: View {
 
 /// Shown when there are no recent times, so that there is something to dim while they load.
 private struct Poppies: View {
-    private static let flower = #"""
-           .@@@@.  .@@@@.
-          @@@@@@@@@@@@@@@@
-         @@@@@%*::::*%@@@@@
-         '@@@@@%*::*%@@@@@'
-           '@@@@@@@@@@@@'
-              '%@@@@%'
-        """#
-    private static let stem = #"""
-                 ||
-           \\_   ||   _//
-             '\\_||_//'
-        """#
-    private static let columns = 20.0
-    private static let rows = 9.0
+    @Environment(\.widgetFamily) private var family
+    private static let stems: Set<Character> = ["|", "/", "\\", "X", "0"] // and buds
 
     var body: some View {
         GeometryReader { space in
-            let hint = 14.0
-            let count = space.size.width > 2 * space.size.height ? 2 : 1 // two in the medium size
+            let art = self.art
+            let lines = art.split(separator: "\n", omittingEmptySubsequences: false)
+            let columns = Double(lines.map(\.count).max() ?? 1)
+            // The small sizes need the room for the flowers, and have the button right below.
+            let hint = family == .systemSmall || family == .systemMedium ? 0.0 : 14
             // A character is about 0.62 as wide as the font's size, and a line 1.2 times as high.
-            let size = min(18, space.size.width / Double(count) / (Self.columns * 0.62), (space.size.height - hint - 2) / (Self.rows * 1.2))
+            let size = min(18, space.size.width / (columns * 0.62), (space.size.height - hint - 2) / (Double(lines.count) * 1.2))
             VStack(spacing: 2) {
-                HStack(spacing: 0) {
-                    ForEach(0..<count, id: \.self) { _ in
-                        (Text(Self.flower + "\n").foregroundStyle(orange) + Text(Self.stem).foregroundStyle(green))
-                            .font(.system(size: max(1, size), weight: .medium, design: .monospaced))
-                            .fixedSize()
-                            .frame(maxWidth: .infinity)
-                    }
+                ZStack(alignment: .topLeading) {
+                    Text(String(art.map { Self.stems.contains($0) ? " " : $0 })).foregroundStyle(orange)
+                    Text(String(art.map { Self.stems.contains($0) || $0.isWhitespace ? $0 : " " })).foregroundStyle(green)
                 }
-                Text("tap refresh")
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(textColor)
-                    .frame(height: hint)
+                .font(.system(size: max(1, size), weight: .medium, design: .monospaced))
+                .fixedSize()
+                if hint > 0 {
+                    Text("tap refresh")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(textColor)
+                        .frame(height: hint)
+                }
             }
             .frame(width: space.size.width, height: space.size.height)
         }
         .accessibilityElement()
         .accessibilityLabel("No recent times. Tap refresh.")
+    }
+
+    private var art: String {
+        switch family {
+        case .systemSmall: PoppyArt.small
+        case .systemMedium: PoppyArt.medium
+        default: family.isExtraLarge ? PoppyArt.extraLarge : PoppyArt.large
+        }
     }
 }
 

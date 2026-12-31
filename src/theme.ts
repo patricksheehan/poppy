@@ -3,6 +3,7 @@ export const colors = {
   divider: '#0B4250',
   button: '#FA82052E', // orange, see-through
   orange: '#FA8205',
+  green: '#4DB012', // as in the icon
   violet: '#9CA0EC', // the old solarized violet, lightened to be readable
   text: '#C3C6F7', // violet, lighter still, to stand out from the colors of lines
   red: '#FF8C8C',

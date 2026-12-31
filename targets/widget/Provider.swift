@@ -4,7 +4,7 @@ import WidgetKit
 struct Entry: TimelineEntry {
     enum Content {
         case departures([NearbyMode], updated: Date)
-        /// Nothing recent to show: a poppy, and a hint to refresh.
+        /// Nothing recent to show: poppies, and a hint to refresh.
         case poppy
         case message(String)
     }

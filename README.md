@@ -44,7 +44,7 @@ Its buttons choose what it shows, as in the app, and the two share one choice, i
 
 To see it without unlocking, add it to the Today View, then swipe right on the Lock Screen.
 
-It counts down by itself, and refreshes at about 7:00 and 16:00 local time, after you have moved far enough for iOS to notice, and when you close the app. iOS decides exactly when. Once the times are an hour old or have run out, it shows a poppy instead. Tap the button at the bottom to get new times at once; iOS ignores it while the phone is locked. Each refresh uses about 7 to 10 requests of the server's monthly quota, so the two daily ones use about 400 to 600 a month, and moves and taps add to that.
+It counts down by itself, and refreshes at about 7:00 and 16:00 local time, after you have moved far enough for iOS to notice, and when you close the app. iOS decides exactly when. Once the times are an hour old or have run out, it shows poppies instead. Tap the button at the bottom to get new times at once; iOS ignores it while the phone is locked. Each refresh uses about 7 to 10 requests of the server's monthly quota, so the two daily ones use about 400 to 600 a month, and moves and taps add to that.
 
 The widget is written in Swift and does not run in Expo Go. On a Mac with Xcode 27, run `npx expo run:ios`.
 
