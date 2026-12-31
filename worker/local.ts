@@ -1,9 +1,8 @@
 // Runs the server on this computer, for tests and bench.ts.
 import worker, { TransitCache, type Env } from './index.ts';
 
-/** The worker with an in-memory stand-in for Cloudflare's storage. */
-export function setUp(allowed = true, limits = {}) {
-  const stored = new Map<string, any>();
+/** The worker with an in-memory stand-in for Cloudflare's storage, which `stored` may continue. */
+export function setUp(allowed = true, limits = {}, stored = new Map<string, any>()) {
   const storage = {
     get: async (k: string) => stored.get(k),
     put: async (k: string, v: any) => void stored.set(k, v),

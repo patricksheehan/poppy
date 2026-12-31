@@ -324,3 +324,76 @@ test('the monthly count survives a restart', async () => {
   assert.equal((await second.get(BUS)).status, 429);
   assert.equal(calls.length, 2);
 });
+
+/** A protocol buffer message of fields, whose values are numbers, text or messages. */
+function message(...fields: [number, number | string | Buffer][]): Buffer {
+  const varint = (n: number) => {
+    const bytes: number[] = [];
+    for (; n >= 128; n = Math.floor(n / 128)) bytes.push((n % 128) | 128);
+    return Buffer.from([...bytes, n]);
+  };
+  return Buffer.concat(fields.flatMap(([field, value]) => {
+    if (typeof value === 'number') return [varint(field * 8), varint(value)];
+    const content = Buffer.from(value as string);
+    return [varint(field * 8 + 2), varint(content.length), content];
+  }));
+}
+
+test('live feed: once it and the timetable are there, nobody waits for Transitland', async () => {
+  const now = Date.parse('2026-12-30T18:00:00Z');
+  Date.now = () => now;
+  const at = (minutes: number) => now + minutes * 60_000;
+  const trip = (id: string, ...rest: [number, number | string | Buffer][]) =>
+    message([1, id], [3, message([1, message([1, id])], ...rest)]);
+  const stopTime = (stop: string, minutes: number) => [2, message([3, message([2, at(minutes) / 1000])], [4, stop])] as [number, Buffer];
+  const feed = message(
+    [1, message([1, '2.0'], [3, now / 1000])],
+    [2, trip('late', stopTime('14448', 12))],
+    [2, trip('tomorrow', stopTime('14448', 5))],
+    [2, message([1, 'x'], [3, message([1, message([1, 'cancelled'], [4, 3])])])],
+    [2, trip('skipped', [2, message([4, '14448'], [5, 1])])],
+  );
+  const departure = (id: string, minutes: number) => ({
+    service_date: '2026-12-30', stop_sequence: 1, departure: { scheduled_utc: new Date(at(minutes)).toISOString() },
+    trip: { trip_id: id, trip_headsign: id, direction_id: 0, route: { route_short_name: 'N', route_type: 0 } },
+  });
+  const calls: string[] = [];
+  let feedWorks = true;
+  globalThis.fetch = (async (input: any, init: any) => {
+    const url = new URL(String(input));
+    if (url.hostname === 'api.511.org') {
+      assert.equal(init.headers.Authorization, `Basic ${btoa('key511:')}`);
+      return feedWorks ? new Response(new Uint8Array(feed)) : new Response('', { status: 500 });
+    }
+    calls.push(url.pathname + url.search);
+    const stop_id = decodeURIComponent(url.pathname).split('/').at(-2)!.split(':').at(-1);
+    return Response.json({ stops: [{
+      id: 1, stop_id, feed_version: { feed: { onestop_id: 'f-sf~bay~area~rg' } },
+      departures: stop_id === '14448'
+        ? [departure('late', -2), departure('plain', 20), departure('cancelled', 8), departure('skipped', 9), departure('tomorrow', 24 * 60), departure('gone', -2)]
+        : [],
+    }] });
+  }) as any;
+  const N = '/nearby?lat=37.7694&lon=-122.4292&modes=lightRail&stops=1';
+  const env = { API_KEY_511: 'key511' };
+  const { get, cache, stored } = setUp(true, env);
+  await get(N);
+  await cache.alarm();
+  await new Promise((done) => setTimeout(done)); // the timetables, which nobody waited for
+  assert.ok(calls.some((path) => path.includes('next=97200')));
+
+  calls.length = 0;
+  const rows = async (from = get) => ((await (await from(N)).json()) as any).modes[0].rows
+    .map((r: any) => [r.destination, r.departures.map((d: any) => [(d.time - now) / 60_000, d.realtime])]);
+  const expected = [['late', [[12, true]]], ['plain', [[20, false]]]];
+  assert.deepEqual(await rows(), expected);
+  assert.deepEqual(await rows(setUp(true, env, stored).get), expected); // after Cloudflare restarted it
+  assert.deepEqual(calls, []);
+
+  // Without a recent feed, it asks Transitland as before.
+  feedWorks = false;
+  Date.now = () => now + 200_000;
+  await cache.alarm();
+  await get(N);
+  assert.ok(calls.length > 0 && (calls as string[]).every((path) => path.includes('next=7200')));
+});

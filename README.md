@@ -151,6 +151,8 @@ Run `npm test` and `npm run typecheck` to check changes.
 
 `worker/bench.ts` lists the other options, such as `--mode bus`.
 
+**Trial: live times without waiting.** With an `API_KEY_511`, the server gets 511's live times for the whole Bay Area every 65 seconds while it has had visitors in the last day, and each stop's timetable from Transitland about twice a day. It then answers without asking anyone. Without that key, which is not set up in CI yet, nothing changes. `npm run bench -- --live --feed` times it, with Transitland's copy of the feed. See `worker/liveFeed.ts`.
+
 **Everything, on an iPhone.** Only debug builds (`npx expo run:ios --device`) show how long the last load took, at the bottom of the widget:
 
 ```
