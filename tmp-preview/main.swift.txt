@@ -15,6 +15,9 @@ struct Shot: View {
       let bus = modes.first { $0.mode == .bus }!
       content = .departures((0..<4).map { i in var b = bus; b.stop!.name = "Bus stop \(i + 1)"; return b }, updated: now)
     }
+    if which.hasPrefix("quiet") {
+      content = .departures(modes.enumerated().map { i, m in var m = m; if i % 2 == 1 { m.rows = []; m.onlyScheduled = i == 1 }; return m }, updated: now)
+    }
     if which == "poppy" { content = .poppy }
     let size = which.hasSuffix("small") ? CGSize(width: 320, height: 500) : which == "large" ? CGSize(width: 364, height: 382) : CGSize(width: 364, height: 590)
     return WidgetContent(entry: Entry(date: now, choice: choice, content: content), small: false, textScale: which == "large" ? 1 : 15.0 / 13)
