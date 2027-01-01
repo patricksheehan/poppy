@@ -90,10 +90,7 @@ export function Departures(props: DeparturesProps) {
     if (WEB) window.scrollTo(0, 0);
   };
   const swipe = useSwipe({
-    target: (step) => {
-      const next = stepSelected(choice, step);
-      return next && (() => select(next));
-    },
+    onSwipe: (step) => select(stepSelected(choice, step)),
     enabled: !showForm, // which would lose what was typed
   });
   // In the app the footer floats, and hides while scrolling down. On the website it follows the
