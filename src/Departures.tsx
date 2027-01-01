@@ -243,7 +243,13 @@ const styles = StyleSheet.create({
   error: { color: colors.orange },
   spinner: { marginTop: 80 },
   footer: { ...column, paddingHorizontal: 20, paddingVertical: WEB ? 12 : 8, gap: 6, alignItems: 'center' },
-  // About as wide as the usual text, but fixed, so that the icon stays in place when the text changes.
-  footerRow: { width: 250, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  footerNote: { flex: 1, marginRight: -50, textAlign: 'left' }, // longer text may stick out
+  footerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    // On the website, about as wide as the usual text, but fixed, so that the icon stays in place when the text changes.
+    ...(WEB && { width: 250 }),
+  },
+  footerNote: WEB ? { flex: 1, marginRight: -50, textAlign: 'left' } : {}, // longer text may stick out
 });
