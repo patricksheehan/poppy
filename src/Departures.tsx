@@ -24,8 +24,6 @@ import { useSwipe } from './useSwipe';
 const STOPS_AT_A_TIME = 4;
 const MAX_STOPS = 6; // the most that the server gives
 const OLD_MS = 5 * 60_000;
-const INFO_ICON = 26;
-const FOOTER_GAP = 8;
 
 interface DeparturesProps {
   apiKey: string;
@@ -107,7 +105,7 @@ export function Departures(props: DeparturesProps) {
       >
         <MaterialCommunityIcons
           name={showInfo ? 'close-circle' : 'information'}
-          size={INFO_ICON}
+          size={26}
           color={colors.orange}
         />
       </Pressable>
@@ -245,7 +243,7 @@ const styles = StyleSheet.create({
   error: { color: colors.orange },
   spinner: { marginTop: 80 },
   footer: { ...column, paddingHorizontal: 20, paddingVertical: WEB ? 12 : 8, gap: 6, alignItems: 'center' },
-  // The icon is at the edge, so that it stays in place when the text changes.
-  footerRow: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: FOOTER_GAP },
-  footerNote: { flex: 1, paddingRight: INFO_ICON + FOOTER_GAP }, // centers it on the screen
+  // About as wide as the usual text, but fixed, so that the icon stays in place when the text changes.
+  footerRow: { width: 250, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  footerNote: { flex: 1, marginRight: -50, textAlign: 'left' }, // longer text may stick out
 });
