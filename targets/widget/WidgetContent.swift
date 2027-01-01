@@ -31,6 +31,7 @@ struct WidgetContent: View {
                     .layoutPriority(1)
             }
         }
+        .textCase(.lowercase) // as in the app
     }
 
     @ViewBuilder private var content: some View {
@@ -305,6 +306,7 @@ private struct Poppies: View {
                     Text(String(art.map { Self.stems.contains($0) ? " " : $0 })).foregroundStyle(orange)
                     Text(String(art.map { Self.stems.contains($0) || $0.isWhitespace ? $0 : " " })).foregroundStyle(green)
                 }
+                .textCase(nil)
                 .font(.system(size: max(1, size), weight: .medium, design: .monospaced))
                 .fixedSize()
                 if hint > 0 {
@@ -341,6 +343,7 @@ private struct RowView: View {
                 .fill(row.color.map(Color.init(hex:)) ?? violet)
                 .frame(width: 3, height: 13 * scale)
             Text(small ? row.shortLabel : row.label)
+                .textCase(nil) // keeps the codes of lines
                 .foregroundStyle(textColor)
             Spacer(minLength: 0)
             times.fixedSize()

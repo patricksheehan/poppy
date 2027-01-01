@@ -33,7 +33,7 @@ export function AddressForm({ onChoose }: { onChoose: (place: Place) => void }) 
         value={query}
         onChangeText={setQuery}
         onSubmitEditing={search}
-        placeholder="Street address and city"
+        placeholder="street address and city"
         placeholderTextColor={colors.gray}
         accessibilityLabel="Address"
         autoComplete="street-address"
@@ -60,7 +60,7 @@ export function AddressForm({ onChoose }: { onChoose: (place: Place) => void }) 
 
 const styles = StyleSheet.create({
   form: { gap: 20 },
-  input: { borderWidth: 1, borderColor: colors.gray, borderRadius: 8, padding: 12 },
+  input: { borderWidth: 1, borderColor: colors.gray, borderRadius: 8, padding: 12, textTransform: 'none' },
   button: { backgroundColor: colors.orange, borderRadius: 8, padding: 14, alignItems: 'center' },
   buttonText: { color: colors.background },
   link: { color: colors.orange, textDecorationLine: 'underline' },

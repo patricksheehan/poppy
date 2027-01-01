@@ -38,6 +38,6 @@ export function Poppies() {
 
 const styles = StyleSheet.create({
   poppies: { alignSelf: 'center' },
-  art: { color: colors.orange, fontSize: 13, lineHeight: 16 },
+  art: { color: colors.orange, fontSize: 13, lineHeight: 16, textTransform: 'none' },
   stems: { color: colors.green, position: 'absolute', top: 0, left: 0 },
 });

@@ -75,9 +75,14 @@ struct Row: Codable {
     var color: String?
     var departures: [Departure]
 
-    var label: String { route.isEmpty ? destination : "\(route) \(destination)" }
+    var label: String { route.isEmpty ? shownDestination : "\(shownRoute) \(shownDestination)" }
     /// Just "J" or "14R", but the destination when there is no such number, e.g. "Local Weekend".
-    var shortLabel: String { (1...4).contains(route.count) ? route : destination }
+    var shortLabel: String { (1...4).contains(route.count) ? shownRoute : shownDestination }
+    /// Lowercase like all text, except codes such as J or 14R, which stay as on signs (LINE_CODE in src/App.tsx).
+    private var shownRoute: String {
+        route.count <= 4 && !route.contains(where: { ("a"..."z").contains($0) }) ? route : route.lowercased()
+    }
+    private var shownDestination: String { destination.lowercased() }
 }
 
 struct Departure: Codable {

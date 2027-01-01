@@ -50,6 +50,8 @@ const STOPS_AT_A_TIME = 4;
 const MAX_STOPS = 6; // the most that the server gives
 const WEB = Platform.OS === 'web';
 const OLD_MS = 5 * 60_000;
+// Such as J or 14R, which stay as on signs, unlike names such as Local. The widget has the same, in Nearby.swift.
+const LINE_CODE = /^[^a-z]{1,4}$/;
 
 export default function App() {
   const [fontsReady, fontError] = useFonts({
@@ -437,7 +439,7 @@ function DepartureRow({ row, now }: { row: Row; now: number }) {
     <View style={styles.row}>
       <View style={[styles.swatch, { backgroundColor: row.color ?? colors.violet }]} />
       <Text style={[text, styles.destination]}>
-        {row.route ? `${row.route} ` : ''}
+        {row.route && <Text style={LINE_CODE.test(row.route) && styles.lineCode}>{row.route} </Text>}
         {row.destination}
       </Text>
       <Text style={[text, styles.times]}>
@@ -519,6 +521,7 @@ const styles = StyleSheet.create({
   },
   swatch: { width: 5, alignSelf: 'stretch', borderRadius: 2 },
   destination: { flex: 1 },
+  lineCode: { textTransform: 'none' },
   times: { textAlign: 'right' },
   scheduled: { color: colors.red, textDecorationLine: 'underline' },
   empty: { color: colors.gray, fontSize: 15 },

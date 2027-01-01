@@ -1,9 +1,12 @@
-/* For support.html, privacy.html and terms.html. Keep it in step with the app: colors with src/theme.ts, and the header with src/Bar.tsx. */
-body { --side: max(20px, calc(50% - 320px)); margin: 0; padding-bottom: 20px; background: #002B36; color: #C3C6F7; font: 17px/1.5 system-ui, sans-serif; }
+/* For support.html, privacy.html and terms.html. Keep it in step with the app: colors, font and lowercase with src/theme.ts, and the header with src/Bar.tsx. */
+@font-face { font-family: RobotoMono; src: url(RobotoMono-Regular.ttf); font-display: swap; }
+body { --side: max(20px, calc(50% - 320px)); margin: 0; padding-bottom: 20px; background: #002B36; color: #C3C6F7; font: 15px/1.6 RobotoMono, monospace; overflow-wrap: break-word; -webkit-text-size-adjust: 100%; }
 body > * { margin-left: var(--side); margin-right: var(--side); }
 h1, h2, a { color: #FA8205; }
-h1 { margin: 0; font-size: 22px; line-height: 1.2; }
-h2 { font-size: 20px; margin-top: 32px; }
+h1, h2, .button, .link { text-transform: lowercase; }
+h1, h2 { font-weight: normal; }
+h1 { margin: 0; font-size: 20px; line-height: 1.2; }
+h2 { font-size: 18px; margin-top: 32px; }
 li { margin-bottom: 8px; }
 header {
   position: sticky; top: 0; z-index: 1;

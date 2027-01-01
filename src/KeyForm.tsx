@@ -30,7 +30,7 @@ export function KeyForm({ onSave, onDemo }: Props) {
         value={key}
         onChangeText={setKey}
         onSubmitEditing={save}
-        placeholder="Paste your key"
+        placeholder="paste your key"
         placeholderTextColor={colors.gray}
         accessibilityLabel="Transitland API key"
         autoCapitalize="none"
@@ -50,7 +50,7 @@ const styles = StyleSheet.create({
   form: { gap: 20, paddingTop: 40 },
   title: { color: colors.orange, fontSize: 28 },
   link: { color: colors.orange, textDecorationLine: 'underline' },
-  input: { borderWidth: 1, borderColor: colors.gray, borderRadius: 8, padding: 12 },
+  input: { borderWidth: 1, borderColor: colors.gray, borderRadius: 8, padding: 12, textTransform: 'none' },
   button: { backgroundColor: colors.orange, borderRadius: 8, padding: 14, alignItems: 'center' },
   buttonText: { color: colors.background },
 });

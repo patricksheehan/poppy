@@ -12,4 +12,10 @@ export const colors = {
   barIos: '#00314159', // a little lighter, because Apple's blur darkens: together they match the background
 };
 
-export const text = { fontFamily: 'RobotoMono', color: colors.text, fontSize: 17 };
+// All text is lowercase, except the codes of lines, what people type, and the body of the pages in public/.
+export const text = {
+  fontFamily: 'RobotoMono',
+  color: colors.text,
+  fontSize: 17,
+  textTransform: 'lowercase',
+} as const;
