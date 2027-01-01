@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { describeTime } from '../core/age.ts';
 import { parseBartDepartures } from '../core/bart.ts';
-import { availableModes, parseChoice, toggleHidden, toggleSelected, toggleTimetable } from '../core/choice.ts';
+import { availableModes, parseChoice, stepSelected, toggleHidden, toggleSelected, toggleTimetable } from '../core/choice.ts';
 import { chooseTimes, minutesUntil, toRows } from '../core/departures.ts';
 import { fetch511Departures } from '../core/fiveEleven.ts';
 import { findPlaces, parsePlaces } from '../core/geocode.ts';
@@ -444,6 +444,20 @@ test('choice: selecting toggles, and one mode always stays', () => {
   const last = { hidden: ['lightRail', 'subway', 'train'] as Mode[] };
   assert.equal(toggleHidden(last, 'bus'), last);
   assert.deepEqual(toggleHidden(last, 'train'), { hidden: ['lightRail', 'subway'] });
+});
+
+test('choice: swiping goes from all modes through each one that is not hidden', () => {
+  const all = parseChoice('{"hidden":["subway"],"timetable":true}');
+  const seen = [];
+  let last = all;
+  for (let next = stepSelected(all, 1); next; next = stepSelected(next, 1)) {
+    assert.deepEqual(stepSelected(next, -1), last); // and back
+    seen.push(next.selected);
+    last = next;
+  }
+  assert.deepEqual(seen, ['lightRail', 'train', 'bus']);
+  assert.deepEqual(last, { ...all, selected: 'bus' });
+  assert.equal(stepSelected(all, -1), undefined);
 });
 
 test('choice: scheduled times stay on whatever else changes', () => {

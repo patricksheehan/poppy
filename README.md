@@ -22,7 +22,7 @@ Unless it has a server to use (see Deployment), the app asks for a free [Transit
 
 Transitland covers agencies worldwide, so this is not limited to the Bay Area.
 
-Tap a kind of transit at the top to see only its nearest stops, and tap it again to see every kind. To hide a kind you never use, tap the info icon at the bottom.
+Tap a kind of transit at the top to see only its nearest stops, and tap it again to see every kind. You can also swipe left or right to go through them. To hide a kind you never use, tap the info icon at the bottom.
 
 It shows only live times. To see the timetable instead, tap the info icon and switch on "Scheduled times only". Those times are red and underlined.
 
