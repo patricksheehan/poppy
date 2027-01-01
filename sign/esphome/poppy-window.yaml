@@ -1,0 +1,187 @@
+# The window sign on an ESP32-S3, with ESPHome. See "ESPHome" in the README.
+substitutions:
+  # One 511 stop code for each direction, top first, and what to call it.
+  top_stop: "15199"
+  top_label: Ocean Beach
+  top_color: "0x35b0ff"
+  bottom_stop: "15200"
+  bottom_label: Caltrain/Ballpark
+  bottom_color: "0xffa000"
+  agency: SF
+  line: N # "" for every line
+  show_address: "true" # poppytransit.app for 5 seconds each minute
+  timezone: America/Los_Angeles
+  key_511: !secret api_key_511
+  # To try a single panel, set these to 1, 1 and HORIZONTAL. It shows the top left quarter.
+  panel_rows: "2"
+  panel_cols: "2"
+  panel_layout: TOP_RIGHT_DOWN
+
+esphome:
+  name: poppy-window
+  friendly_name: Poppy window sign
+  min_version: 2026.12.0
+  includes:
+    - poppy_art.h
+    - poppy_sign.h
+  on_boot:
+    priority: 800 # before anything draws
+    then:
+      - lambda: |-
+          poppy::stops = {{"${top_label}", ${top_color}, {}}, {"${bottom_label}", ${bottom_color}, {}}};
+
+esp32:
+  board: adafruit_matrixportal_esp32s3
+  variant: esp32s3
+  flash_size: 8MB
+  framework:
+    type: esp-idf
+
+psram:
+  mode: quad
+
+logger:
+
+# For Home Assistant, which is optional: without it, the sign must not restart.
+api:
+  reboot_timeout: 0s
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    encryption: # with the key above
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+time:
+  - platform: sntp
+    id: clock_time
+    timezone: ${timezone}
+
+http_request:
+  timeout: 10s
+  watchdog_timeout: 15s
+  buffer_size_rx: 2048
+
+globals:
+  - id: asked_at
+    type: int64_t
+    initial_value: "0"
+
+number:
+  - platform: template
+    name: Day brightness
+    id: day_brightness
+    icon: mdi:brightness-7
+    unit_of_measurement: "%"
+    min_value: 1
+    max_value: 100
+    step: 1
+    initial_value: 100
+    restore_value: true
+    optimistic: true
+  - platform: template
+    name: Night brightness
+    id: night_brightness
+    icon: mdi:brightness-4
+    unit_of_measurement: "%"
+    min_value: 1
+    max_value: 100
+    step: 1
+    initial_value: 25
+    restore_value: true
+    optimistic: true
+
+switch:
+  - platform: template
+    name: Sign
+    id: sign_on
+    icon: mdi:sign-text
+    restore_mode: RESTORE_DEFAULT_ON
+    optimistic: true
+
+script:
+  - id: load
+    mode: queued
+    parameters:
+      index: int
+      stop: string
+    then:
+      - http_request.get:
+          url: !lambda |-
+            return "https://api.511.org/transit/StopMonitoring?format=json&agency=${agency}&stopCode=" + stop + "&api_key=${key_511}";
+          request_headers:
+            Accept-Encoding: identity # 511 zips its answer otherwise
+          capture_response: true
+          max_response_buffer_size: 32kB
+          on_response:
+            then:
+              - lambda: |-
+                  auto &stop_data = poppy::stops[index];
+                  const size_t start = body.find('{');  // 511 may put a byte order mark first
+                  bool ok = false;
+                  if (response->status_code == 200 && start != std::string::npos) {
+                    json::parse_json(body.substr(start), [&](JsonObject root) -> bool {
+                      return ok = poppy::read_511<JsonVariantConst>(root, "${line}", stop_data.departures);
+                    });
+                  }
+                  stop_data.failed = !ok;
+                  if (ok) stop_data.loaded_at = id(clock_time).now().timestamp;
+                  else ESP_LOGW("poppy", "511 answered %d for stop %d", response->status_code, index);
+          on_error:
+            then:
+              - lambda: poppy::stops[index].failed = true;
+
+interval:
+  - interval: 1s
+    then:
+      # 511 allows 60 requests an hour, and this is two every 130 seconds.
+      - if:
+          condition:
+            lambda: |-
+              const auto now = id(clock_time).now();
+              return network::is_connected() && now.is_valid() && now.timestamp - id(asked_at) >= 130;
+          then:
+            - lambda: id(asked_at) = id(clock_time).now().timestamp;
+            - script.execute:
+                id: load
+                index: 0
+                stop: "${top_stop}"
+            - script.execute:
+                id: load
+                index: 1
+                stop: "${bottom_stop}"
+      - lambda: |-
+          const auto now = id(clock_time).now();
+          const bool night = now.is_valid() && (now.hour >= 21 || now.hour < 7);
+          const float percent = night ? id(night_brightness).state : id(day_brightness).state;
+          const int level = id(sign_on).state ? std::max(1, int(percent * 2.55f)) : 0;
+          static int last = -1;
+          if (level != last) id(panels).set_brightness(last = level);
+          id(panels).update();
+
+display:
+  - platform: hub75
+    id: panels
+    board: adafruit-matrix-portal-s3
+    panel_width: 64
+    panel_height: 32
+    layout_rows: ${panel_rows}
+    layout_cols: ${panel_cols}
+    layout: ${panel_layout}
+    auto_clear_enabled: false # only pixels that change are drawn, so nothing blinks
+    min_refresh_rate: 100
+    update_interval: never # the interval above does it
+    lambda: |-
+      const auto now = id(clock_time).now();
+      static std::vector<uint32_t> shown(poppy::WIDTH * poppy::HEIGHT);
+      std::vector<uint32_t> next(shown.size());
+      poppy::draw_sign([&](int x, int y, uint32_t color) { next[y * poppy::WIDTH + x] = color; },
+                       poppy::stops, now.is_valid() ? now.timestamp : 0, ${show_address});
+      for (size_t i = 0; i < next.size(); i++) {
+        if (next[i] != shown[i]) it.draw_pixel_at(i % poppy::WIDTH, i / poppy::WIDTH, Color(next[i]));
+      }
+      shown.swap(next);

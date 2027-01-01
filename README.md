@@ -90,6 +90,23 @@ Chain the panels in a U. Seen from the front, the Pi connects to the top right p
 
 Gray-brown times come from the timetable. The others are live.
 
+### ESPHome
+
+`sign/esphome/` is the same window sign for an ESP32 instead of a Raspberry Pi. It always has the large layout, for one line at two 511 stops.
+
+**Hardware:** an [Adafruit Matrix Portal S3](https://www.adafruit.com/product/6475), four 64x32 HUB75 panels with 4 mm pitch, and a 5V 10A supply for the panels. That version of the board also needs a 2.4 GHz uFL antenna.
+
+Chain the panels as above, starting from the board. Power the board by USB-C and the panels from the 5V supply, and do not connect the supply to the board's 5V terminal.
+
+1. [Install ESPHome](https://esphome.io/guides/installing_esphome) 2026.12 or later.
+2. Copy `sign/esphome/secrets.example.yaml` to `sign/esphome/secrets.yaml` and fill it in.
+3. Set your stops, labels and colors in a copy of `sign/esphome/poppy-window.yaml` in the same folder. Git ignores names that start with `my-`. A stop code is the number on the pole.
+4. Connect the board by USB and run `esphome run` with that file. Later updates go over Wi-Fi.
+
+To try one panel first, powered by the board, see `panel_rows` in the file. In Home Assistant, the sign has a switch and its day and night brightness.
+
+After changing `sign/font.ts` or `sign/poppy.ts`, run `node sign/esphome/art.ts`.
+
 ## Deployment
 
 Every push runs the checks. When they pass on `main`, `.github/workflows/ci.yml` also deploys:

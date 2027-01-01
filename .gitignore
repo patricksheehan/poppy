@@ -23,6 +23,9 @@ expo-env.d.ts
 # LED sign
 sign/config.json
 sign/.env
+sign/esphome/secrets.yaml
+sign/esphome/my-*.yaml
+sign/esphome/.esphome/
 
 # Cloudflare Worker
 .wrangler/
