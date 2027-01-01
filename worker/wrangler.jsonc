@@ -6,7 +6,7 @@
   "workers_dev": true,
   "vars": {
     // Websites that may use this server. Apps send no origin, so this does not affect them.
-    "ALLOWED_ORIGINS": "https://patricksheehan.co http://localhost:8081",
+    "ALLOWED_ORIGINS": "https://poppytransit.app https://patricksheehan.co http://localhost:8081",
     // Requests to Transitland. The first is a hard cap at what the API contract includes,
     // for each calendar month in UTC. .github/workflows/quota.yml reports when it is reached.
     "MONTHLY_REQUESTS": 10000,
