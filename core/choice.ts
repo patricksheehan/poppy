@@ -36,13 +36,11 @@ export function toggleSelected({ selected, ...rest }: Choice, mode: Mode): Choic
 
 /**
  * What a swipe goes to: all modes come first, and then each one in the order of the buttons.
- * Undefined past either end.
+ * Past either end it starts again at the other.
  */
-export function stepSelected({ selected, ...rest }: Choice, step: 1 | -1): Choice | undefined {
+export function stepSelected({ selected, ...rest }: Choice, step: 1 | -1): Choice {
   const order = [undefined, ...availableModes(rest)];
-  const index = order.indexOf(selected) + step;
-  if (index < 0 || index >= order.length) return undefined;
-  const mode = order[index];
+  const mode = order[(order.indexOf(selected) + step + order.length) % order.length];
   return mode ? { selected: mode, ...rest } : rest;
 }
 

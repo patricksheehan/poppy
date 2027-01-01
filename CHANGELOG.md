@@ -5,10 +5,11 @@ What changed and why, newest first. The README and the code comments describe on
 ## 2027-01-01
 
 - **Widget age:** times dim and show their age after 5 minutes, and a checkmark shows for a minute after they load. iOS has no way to show that it is reloading a widget by itself, so this shows when that is due and when it has happened.
-- The server accepts requests from poppytransit.app, the website's new address, as well as the old one.
+- The info icon stays in place: at the left edge, so that the text next to it cannot move it, and on the website the info opens above it, as in the app. Before, opening the info there scrolled the icon away.
+- The website moved from patricksheehan.co/poppy to poppytransit.app, and the app links there. GitHub redirects the old address, which earlier versions of the app still open. The server accepts requests from both.
 - Tidied the code: split the largest files of the app, `core/` and the server, and removed duplicates. The server no longer sends `nearest` and `others`, which only earlier versions of the widget used, to name stops while it loaded them.
 - All text is lowercase, except the codes of lines, and the static pages use the app's font.
-- Swipe left or right to go through the kinds of transit.
+- Swipe left or right to go through the kinds of transit, and around from the last to all of them.
 - A stop is named after its station, and light rail stops with different names are only merged when they share a line. Before, the F's Market & Main was merged with Embarcadero.
 
 ## 2026-12-31

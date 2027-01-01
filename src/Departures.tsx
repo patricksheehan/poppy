@@ -1,6 +1,6 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { BlurTargetView } from 'expo-blur';
-import { useRef, useState, type ComponentRef } from 'react';
+import { useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Animated, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { describeTime } from '../core/age.ts';
@@ -24,6 +24,8 @@ import { useSwipe } from './useSwipe';
 const STOPS_AT_A_TIME = 4;
 const MAX_STOPS = 6; // the most that the server gives
 const OLD_MS = 5 * 60_000;
+const INFO_ICON = 26;
+const FOOTER_GAP = 8;
 
 interface DeparturesProps {
   apiKey: string;
@@ -59,14 +61,22 @@ export function Departures(props: DeparturesProps) {
   const [bottomBar, setBottomBar] = useState(insets.bottom + 42);
   const { scrolledDown, onScroll, reset } = useScrolledDown();
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
-  const justOpened = useRef(false); // the info, which is at the end and may be out of sight
+  // The info opens above its icon. On the website that moves the icon down the page, so the page
+  // scrolls along, to keep the icon under the finger for closing it again.
+  const infoIcon = useRef<ComponentRef<typeof View>>(null);
+  const iconTop = useRef<number>(undefined); // before the press
   const toggleInfo = () => {
-    justOpened.current = !showInfo;
+    if (WEB) iconTop.current = topInWindow(infoIcon.current);
     setShowInfo(!showInfo);
   };
+  useLayoutEffect(() => {
+    if (iconTop.current === undefined) return;
+    window.scrollBy(0, topInWindow(infoIcon.current) - iconTop.current);
+    iconTop.current = undefined;
+  }, [showInfo]);
   const toggleAddress = () => {
     setEnteringAddress(!enteringAddress);
-    if (!enteringAddress) scrollTo(scroller.current, 'top'); // where the form is
+    if (!enteringAddress) scrollToTop(scroller.current); // where the form is
   };
   const changePlace = (next: Place | null) => {
     setEnteringAddress(false);
@@ -80,10 +90,7 @@ export function Departures(props: DeparturesProps) {
     if (WEB) window.scrollTo(0, 0);
   };
   const swipe = useSwipe({
-    target: (step) => {
-      const next = stepSelected(choice, step);
-      return next && (() => select(next));
-    },
+    onSwipe: (step) => select(stepSelected(choice, step)),
     enabled: !showForm, // which would lose what was typed
   });
   // In the app the footer floats, and hides while scrolling down. On the website it follows the
@@ -91,6 +98,7 @@ export function Departures(props: DeparturesProps) {
   const footerRow = (
     <View style={styles.footerRow}>
       <Pressable
+        ref={infoIcon}
         accessibilityRole="button"
         accessibilityLabel="Information and settings"
         aria-expanded={showInfo}
@@ -99,13 +107,13 @@ export function Departures(props: DeparturesProps) {
       >
         <MaterialCommunityIcons
           name={showInfo ? 'close-circle' : 'information'}
-          size={26}
+          size={INFO_ICON}
           color={colors.orange}
         />
       </Pressable>
-      {demo && <Text style={footerText}>Made-up times, not real departures</Text>}
+      {demo && <Text style={[footerText, styles.footerNote]}>Made-up times, not real departures</Text>}
       {!demo && updatedAt !== undefined && (
-        <Text style={footerText}>Last updated {describeTime(updatedAt, now)}</Text>
+        <Text style={[footerText, styles.footerNote]}>Last updated {describeTime(updatedAt, now)}</Text>
       )}
     </View>
   );
@@ -141,10 +149,6 @@ export function Departures(props: DeparturesProps) {
             style={WEB_SCROLL}
             onScroll={WEB ? undefined : onScroll}
             scrollEventThrottle={16}
-            onContentSizeChange={() => {
-              if (WEB && justOpened.current) scrollTo(scroller.current, 'end');
-              justOpened.current = false;
-            }}
             automaticallyAdjustsScrollIndicatorInsets={false}
             scrollIndicatorInsets={{ top: topBar, bottom: bottomBar }}
             keyboardShouldPersistTaps="handled"
@@ -188,8 +192,8 @@ export function Departures(props: DeparturesProps) {
             </View>
             {WEB && (
               <View style={styles.footer}>
-                {footerRow}
                 {info}
+                {footerRow}
               </View>
             )}
           </ScrollView>
@@ -212,11 +216,14 @@ export function Departures(props: DeparturesProps) {
 }
 
 /** On the web the page scrolls instead of the view (see Bar.tsx). */
-function scrollTo(view: ComponentRef<typeof ScrollView> | null, where: 'top' | 'end') {
-  if (WEB) {
-    window.scrollTo({ top: where === 'top' ? 0 : document.documentElement.scrollHeight, behavior: 'smooth' });
-  } else if (where === 'top') view?.scrollTo({ y: 0 });
-  else view?.scrollToEnd();
+function scrollToTop(view: ComponentRef<typeof ScrollView> | null) {
+  if (WEB) window.scrollTo({ top: 0, behavior: 'smooth' });
+  else view?.scrollTo({ y: 0 });
+}
+
+/** Only for the web, where a view is an element of the page. */
+function topInWindow(view: ComponentRef<typeof View> | null): number {
+  return (view as unknown as Element | null)?.getBoundingClientRect().top ?? 0;
 }
 
 // The page scrolls instead (see Bar.tsx).
@@ -238,5 +245,7 @@ const styles = StyleSheet.create({
   error: { color: colors.orange },
   spinner: { marginTop: 80 },
   footer: { ...column, paddingHorizontal: 20, paddingVertical: WEB ? 12 : 8, gap: 6, alignItems: 'center' },
-  footerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  // The icon is at the edge, so that it stays in place when the text changes.
+  footerRow: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: FOOTER_GAP },
+  footerNote: { flex: 1, paddingRight: INFO_ICON + FOOTER_GAP }, // centers it on the screen
 });

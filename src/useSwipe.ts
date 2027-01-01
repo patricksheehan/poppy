@@ -17,17 +17,16 @@ const EDGE = 24; // where browsers have their own swipe, to go back
 export type Step = 1 | -1;
 
 interface Swipe {
-  /** Undefined when there is nothing on that side. */
-  target: (step: Step) => (() => void) | undefined;
+  onSwipe: (step: Step) => void;
   enabled: boolean;
 }
 
 /** Lets a finger drag a view sideways to get to the next one. Spread the result's parts over an `Animated.View`. */
-export function useSwipe({ target, enabled }: Swipe) {
+export function useSwipe({ onSwipe, enabled }: Swipe) {
   const { width } = useWindowDimensions();
-  const latest = useRef({ target, enabled, width });
+  const latest = useRef({ onSwipe, enabled, width });
   useEffect(() => {
-    latest.current = { target, enabled, width };
+    latest.current = { onSwipe, enabled, width };
   });
 
   const [{ x, panHandlers }] = useState(() => {
@@ -47,14 +46,13 @@ export function useSwipe({ target, enabled }: Swipe) {
     const release = (_: GestureResponderEvent, { dx, vx }: PanResponderGestureState) => {
       const step: Step = dx < 0 ? 1 : -1;
       const far = Math.abs(dx) > MIN_DISTANCE || (Math.abs(vx) > MIN_SPEED && vx < 0 === dx < 0);
-      const go = far && dx !== 0 ? latest.current.target(step) : undefined;
-      if (!go) return slideTo(0);
+      if (!far) return slideTo(0);
       // The old content leaves on one side before the new comes in from the other.
       const side = step * latest.current.width;
       leaving = true;
       slideTo(-side, () => {
         x.setValue(side);
-        go();
+        latest.current.onSwipe(step);
         // Once the new content is there, or else the old would show again.
         requestAnimationFrame(() => {
           leaving = false;
@@ -66,10 +64,7 @@ export function useSwipe({ target, enabled }: Swipe) {
     const { panHandlers } = PanResponder.create({
       // Before the buttons and the scroll view inside, which would otherwise keep the touch.
       onMoveShouldSetPanResponderCapture: isSwipe,
-      onPanResponderMove: (_, { dx }) => {
-        // Barely moves when there is nothing on that side.
-        x.setValue(latest.current.target(dx < 0 ? 1 : -1) ? dx : dx / 5);
-      },
+      onPanResponderMove: (_, { dx }) => x.setValue(dx),
       onPanResponderTerminationRequest: () => false,
       onPanResponderRelease: release,
       onPanResponderTerminate: () => slideTo(0),
