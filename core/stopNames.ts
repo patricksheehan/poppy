@@ -52,6 +52,14 @@ const MUNI: Record<string, string> = {
   'yerba buena/moscone station southbound': 'Yerba Buena/Moscone Station',
 };
 
+// Stations that Muni shares with BART, which the regional feed names for BART alone.
+const SHARED: Record<string, string> = {
+  'civic center bart': 'Civic Center Station',
+  'embarcadero bart': 'Embarcadero Station',
+  'montgomery bart': 'Montgomery Station',
+  powell: 'Powell Station',
+};
+
 /** Transitland's id for the feed that covers every Bay Area agency. */
 export const BAY_AREA_FEED = 'f-sf~bay~area~rg';
 
@@ -59,5 +67,6 @@ export const BAY_AREA_FEED = 'f-sf~bay~area~rg';
 export function riderName(name: string, feed: string): string {
   if (feed !== BAY_AREA_FEED) return name;
   // The regional feed changes some capitals ("Sf Zoo").
-  return MUNI[name.toLowerCase().replace(/\s+/g, ' ').trim()] ?? name;
+  const key = name.toLowerCase().replace(/\s+/g, ' ').trim();
+  return MUNI[key] ?? SHARED[key] ?? name;
 }

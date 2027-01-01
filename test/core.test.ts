@@ -220,6 +220,26 @@ test('adjacent platforms are paired even when their names differ', () => {
   assert.deepEqual(group.stopIds, ['1', '2']);
 });
 
+test('a street stop above a station of other lines is apart from it', () => {
+  const names = (lat: number, lon: number) => findKnownStops({ lat, lon }, 'lightRail', 4)!.map((g) => g.name);
+  const front = names(37.7995, -122.3998); // 945 Front St, nearer to the F's stop than to the station
+  assert.ok(front.includes('Embarcadero Station'));
+  assert.ok(!front.includes('Market St & Main St')); // the F has a nearer stop
+  assert.deepEqual(names(37.79298, -122.39663).slice(0, 2), ['Market St & Main St', 'Embarcadero Station']);
+  const castro = names(37.7625, -122.4352); // the feed does not mark this one as a station
+  assert.ok(castro.includes('Castro Station') && castro.includes('17th St & Castro St'));
+});
+
+test('a group with a station in it has the name of the station', () => {
+  const parent = { id: 90, stop_name: 'Big Station', geometry: { coordinates: [-122.4214, 37.76487] } };
+  const [group] = groupStops([
+    rawStop(1, 'Street Stop', 37.7648, -122.4214),
+    rawStop(91, 'Platform 1', 37.76487, -122.4214, { parent }),
+  ], HERE, 'bus');
+  assert.equal(group.name, 'Big Station');
+  assert.deepEqual(group.stopIds, ['1', '90']);
+});
+
 test('Muni platforms use the name riders know, whichever side is nearer', () => {
   const stops = [
     rawStop(1, 'Sunset Tunnel East Portal', 37.769285, -122.433511),
@@ -350,7 +370,7 @@ test('nearby: platforms that Transitland leaves out of a big station are asked f
   };
   const load = async () => (await createNearbyLoader({ apiKey: 'key' })(AWAY, ['subway']))[0];
   const all = await load();
-  assert.equal(all.stop?.name, 'Powell');
+  assert.equal(all.stop?.name, 'Powell Station');
   assert.equal(all.departures.length, 2);
   assert.deepEqual(asked, ['90', '91', '92']);
 
@@ -363,7 +383,7 @@ test('nearby: platforms that Transitland leaves out of a big station are asked f
   // Idle, not missing: no more requests for this station.
   asked.length = 0;
   children = [{ id: 91, departures: [] }, { id: 92, departures: [] }];
-  assert.equal((await load()).stop?.name, 'Powell');
+  assert.equal((await load()).stop?.name, 'Powell Station');
   assert.deepEqual(asked, ['90']);
 });
 
@@ -384,7 +404,7 @@ test('nearby: platforms known to be left out are asked for at once, without the 
   const ask = async (...modes: Mode[]) => {
     asked.length = 0;
     const found = await createNearbyLoader({ apiKey: 'key' }, undefined, leftOut)({ lat: 37.78459, lon: -122.40737 }, modes);
-    assert.ok(found.every((n) => n.stop?.name === 'Powell' && n.departures.length === 2));
+    assert.ok(found.every((n) => n.stop?.name === 'Powell Station' && n.departures.length === 2));
     return asked.filter((id) => id === 'mtc:powell' || id.startsWith('9013')).sort();
   };
   assert.deepEqual(await ask('subway'), ['901301', '901302', 'mtc:powell']);

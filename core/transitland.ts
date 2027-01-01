@@ -160,17 +160,24 @@ export function groupStops(rawStops: any[], here: LatLon, mode: Mode): StopGroup
     const nearest = left[0];
     const place = placeKey(nearest.name);
     const sameName = (s: Candidate) => placeKey(s.name) === place;
+    // A street stop can be right above a station of other lines, e.g. the F's Market & Main
+    // above Embarcadero. Feeds seldom say what is underground, but two sides of one stop
+    // share a line. Not so for buses, whose lines often stop side by side.
+    const isApart = (s: Candidate) =>
+      mode === 'lightRail' && !sameName(s) && s.routeIds.length > 0 && nearest.routeIds.length > 0 &&
+      !s.routeIds.some((id) => nearest.routeIds.includes(id));
     const members = left
       .filter(
         (s) =>
           s.feed === nearest.feed &&
+          !isApart(s) &&
           distanceMeters(s.at, nearest.at) <= (sameName(s) ? SAME_PLACE_METERS : ADJACENT_METERS),
       )
       .sort((a, b) => Number(sameName(b)) - Number(sameName(a)));
     const used = members.slice(0, MAX_STOPS_PER_GROUP);
     groups.push({
       mode,
-      name: nearest.name,
+      name: (used.find((s) => s.platformIds.length > 0) ?? nearest).name, // a station's, if any
       distanceMeters: nearest.distance,
       stopIds: used.map((s) => s.id),
       platformIds: Object.fromEntries(used.map((s) => [s.id, s.platformIds])),
