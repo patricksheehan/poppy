@@ -109,9 +109,9 @@ export function Departures(props: DeparturesProps) {
           color={colors.orange}
         />
       </Pressable>
-      {demo && <Text style={[footerText, styles.footerNote]}>Made-up times, not real departures</Text>}
+      {demo && <Text style={footerText}>Made-up times, not real departures</Text>}
       {!demo && updatedAt !== undefined && (
-        <Text style={[footerText, styles.footerNote]}>Last updated {describeTime(updatedAt, now)}</Text>
+        <Text style={footerText}>Last updated {describeTime(updatedAt, now)}</Text>
       )}
     </View>
   );
@@ -243,13 +243,5 @@ const styles = StyleSheet.create({
   error: { color: colors.orange },
   spinner: { marginTop: 80 },
   footer: { ...column, paddingHorizontal: 20, paddingVertical: WEB ? 12 : 8, gap: 6, alignItems: 'center' },
-  footerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    // On the website, about as wide as the usual text, but fixed, so that the icon stays in place when the text changes.
-    ...(WEB && { width: 250 }),
-  },
-  footerNote: WEB ? { flex: 1, marginRight: -50, textAlign: 'left' } : {}, // longer text may stick out
+  footerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
 });
