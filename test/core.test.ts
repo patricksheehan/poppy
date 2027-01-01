@@ -445,18 +445,18 @@ test('choice: selecting toggles, and one mode always stays', () => {
   assert.deepEqual(toggleHidden(last, 'train'), { hidden: ['lightRail', 'subway'] });
 });
 
-test('choice: swiping goes from all modes through each one that is not hidden', () => {
+test('choice: swiping goes around all modes and each one that is not hidden', () => {
   const all = parseChoice('{"hidden":["subway"],"timetable":true}');
   const seen = [];
   let last = all;
-  for (let next = stepSelected(all, 1); next; next = stepSelected(next, 1)) {
+  for (let i = 0; i < 4; i++) {
+    const next = stepSelected(last, 1);
     assert.deepEqual(stepSelected(next, -1), last); // and back
     seen.push(next.selected);
     last = next;
   }
-  assert.deepEqual(seen, ['lightRail', 'train', 'bus']);
-  assert.deepEqual(last, { ...all, selected: 'bus' });
-  assert.equal(stepSelected(all, -1), undefined);
+  assert.deepEqual(seen, ['lightRail', 'train', 'bus', undefined]);
+  assert.deepEqual(last, all);
 });
 
 test('choice: scheduled times stay on whatever else changes', () => {
