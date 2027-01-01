@@ -4,6 +4,7 @@ What changed and why, newest first. The README and the code comments describe on
 
 ## 2027-01-01
 
+- **Open to contributions:** added a contributing guide, issue forms, a security policy and a code of conduct. Poppy's license now has an exception for app stores, whose terms can conflict with the GPL, so that other people's work can be in the published app. The station list can update itself with a deploy key, so that `main` can require pull requests.
 - **Widget age:** times dim and show their age after 5 minutes, and a checkmark shows for a minute after they load. iOS has no way to show that it is reloading a widget by itself, so this shows when that is due and when it has happened.
 - The info icon stays in place: at the left edge, so that the text next to it cannot move it, and on the website the info opens above it, as in the app. Before, opening the info there scrolled the icon away.
 - The website moved from patricksheehan.co/poppy to poppytransit.app, and the app links there. GitHub redirects the old address, which earlier versions of the app still open. The server accepts requests from both.
