@@ -12,8 +12,20 @@ struct Entry: TimelineEntry {
     var date: Date
     var choice = Choice()
     var content: Content
+    /// Whether these times have only just arrived. iOS cannot show that it is loading by itself, so this
+    /// shows that it has.
+    var isNew = false
     /// How long this took to load. Only in debug builds.
     var timing: String?
+
+    /// Nil until the times are old enough to say so.
+    var minutesOld: Int? {
+        guard case let .departures(_, updated) = content else { return nil }
+        let minutes = Int(date.timeIntervalSince(updated) / 60)
+        return minutes >= Self.oldMinutes ? minutes : nil
+    }
+
+    private static let oldMinutes = 5
 
     static func sample(at now: Date) -> Entry {
         Entry(date: now, content: .departures(Nearby.sample(at: now).upcoming(at: now, timetable: false), updated: now))
@@ -64,7 +76,9 @@ struct Provider: AppIntentTimelineProvider {
             let nearby = loaded.nearby
             let saved = Saved(nearby: nearby, date: nearby.updated, place: settings.place, modes: modes)
             saved.store()
-            return Timeline(entries: timing.finish(countdown(saved, choice), modes), policy: .after(Self.nextRefresh()))
+            var entries = countdown(saved, choice)
+            entries[0].isNew = true // for a minute, until the next entry
+            return Timeline(entries: timing.finish(entries, modes), policy: .after(Self.nextRefresh()))
         } catch {
             let retry = TimelineReloadPolicy.after(.now.addingTimeInterval(Self.retryMinutes * 60))
             if let saved = Saved.load(place: settings.place, modes: modes) {

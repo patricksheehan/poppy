@@ -24,7 +24,7 @@ struct WidgetContent: View {
             content
                 .environment(\.textScale, textScale)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .invalidatableContent() // dims from a press until the reload, the only sign of loading
+                .invalidatableContent() // dims from a press until the reload. iOS has no such sign for its own reloads
             buttons
             if let timing = entry.timing {
                 Text(timing)
@@ -52,10 +52,16 @@ struct WidgetContent: View {
         }
     }
 
-    /// When the times are from, if there are any.
+    /// When the times are from, if there are any, or their age once they are old.
     private var refreshLabel: Text {
+        if let minutes = entry.minutesOld { return Text("\(minutes)m old") }
         if case let .departures(_, updated) = entry.content { return Text(updated, style: .time) }
         return Text("Refresh")
+    }
+
+    private var showsNew: Bool {
+        if case .departures = entry.content { return entry.isNew && entry.minutesOld == nil }
+        return false
     }
 
     /// The small widget has no room for the modes, and just follows the choice.
@@ -90,7 +96,8 @@ struct WidgetContent: View {
         Button(intent: RefreshIntent()) {
             HStack(spacing: 4) {
                 refreshLabel
-                Image(systemName: "arrow.clockwise")
+                Image(systemName: showsNew ? "checkmark" : "arrow.clockwise")
+                    .contentTransition(.symbolEffect(.replace))
             }
             .font(mono(11, .semibold))
             .foregroundStyle(orange)
@@ -99,6 +106,7 @@ struct WidgetContent: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Refresh departures")
+        .accessibilityValue(entry.minutesOld.map { "\($0) minutes old" } ?? (showsNew ? "Just updated" : ""))
     }
 
     /// Shows as much as fits: stop names when there is room, and at least one line per stop.
@@ -126,7 +134,7 @@ struct WidgetContent: View {
                                 if !layout.stopNames {
                                     ModeIcon(mode: mode.mode).opacity(index == 0 ? 1 : 0)
                                 }
-                                RowView(row: mode.rows[index], now: entry.date, small: small)
+                                RowView(row: mode.rows[index], now: entry.date, small: small, old: entry.minutesOld != nil)
                             }
                             .frame(height: layout.lineHeight)
                         }
@@ -340,6 +348,7 @@ private struct RowView: View {
     var row: Row
     var now: Date
     var small: Bool
+    var old: Bool
 
     var body: some View {
         HStack(spacing: 6) {
@@ -350,7 +359,10 @@ private struct RowView: View {
                 .textCase(nil) // keeps the codes of lines
                 .foregroundStyle(textColor)
             Spacer(minLength: 0)
-            times.fixedSize()
+            times
+                .contentTransition(.numericText()) // so that new times are noticed when they arrive
+                .fixedSize()
+                .opacity(old ? 0.6 : 1)
         }
         .font(mono(13 * scale))
         .lineLimit(1)
