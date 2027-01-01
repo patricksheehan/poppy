@@ -98,6 +98,8 @@ Gray-brown times come from the timetable. The others are live.
 
 Chain the panels as above, starting from the board. Power the board by USB-C and the panels from the 5V supply, and do not connect the supply to the board's 5V terminal.
 
+The board can plug straight into the first panel's input, but then it sticks out past the edge. To keep it inside a frame, connect it with one of the panels' ribbon cables instead. Leave its address E jumper open, which is for 64x64 panels. If a panel stays dark or shows garbage, it may have another driver chip: try `shift_driver: FM6126A` under `display`.
+
 1. [Install ESPHome](https://esphome.io/guides/installing_esphome) 2026.12 or later.
 2. Copy `sign/esphome/secrets.example.yaml` to `sign/esphome/secrets.yaml` and fill it in.
 3. Set your stops, labels and colors in a copy of `sign/esphome/poppy-window.yaml` in the same folder. Git ignores names that start with `my-`. A stop code is the number on the pole.

@@ -177,11 +177,18 @@ display:
     update_interval: never # the interval above does it
     lambda: |-
       const auto now = id(clock_time).now();
-      static std::vector<uint32_t> shown(poppy::WIDTH * poppy::HEIGHT);
-      std::vector<uint32_t> next(shown.size());
+      // In the PSRAM, because the panels and Wi-Fi need the internal memory.
+      constexpr size_t SIZE = poppy::WIDTH * poppy::HEIGHT;
+      static uint32_t *shown = RAMAllocator<uint32_t>().allocate(SIZE * 2);
+      static bool first = true;
+      if (shown == nullptr) return;
+      uint32_t *next = shown + SIZE;
+      if (first) std::fill_n(shown, SIZE, 0);
+      first = false;
+      std::fill_n(next, SIZE, 0);
       poppy::draw_sign([&](int x, int y, uint32_t color) { next[y * poppy::WIDTH + x] = color; },
                        poppy::stops, now.is_valid() ? now.timestamp : 0, ${show_address});
-      for (size_t i = 0; i < next.size(); i++) {
+      for (size_t i = 0; i < SIZE; i++) {
         if (next[i] != shown[i]) it.draw_pixel_at(i % poppy::WIDTH, i / poppy::WIDTH, Color(next[i]));
       }
-      shown.swap(next);
+      std::copy_n(next, SIZE, shown);
