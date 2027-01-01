@@ -20,11 +20,15 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      # main only takes pull requests, except from this key. Without it, this pushes as
+      # GitHub Actions, which works while main is not protected. See the README.
       - uses: actions/checkout@v4
+        with: { ssh-key: '${{ secrets.STATIONS_DEPLOY_KEY }}' }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - env:
           KEY: ${{ secrets.TRANSITLAND_API_KEY }}
+          HAS_DEPLOY_KEY: ${{ secrets.STATIONS_DEPLOY_KEY != '' }}
         run: |
           if [ -z "$KEY" ]; then
             echo "::notice::No TRANSITLAND_API_KEY secret, so the list stays as it is. See the README."
@@ -39,8 +43,9 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Update the list of rail stations' core/stationList.ts
           git push
-          # Pushes by a workflow do not start others. CI tests the list before it publishes it.
-          gh workflow run ci.yml --ref main
+          # CI tests the list before it publishes it. A push with the deploy key starts CI by
+          # itself, but one as GitHub Actions does not.
+          if [ "$HAS_DEPLOY_KEY" != true ]; then gh workflow run ci.yml --ref main; fi
       # GitHub turns off schedules after 60 days without activity. See live.yml.
       - if: always() && github.event_name == 'schedule'
         run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/stations.yml/enable"

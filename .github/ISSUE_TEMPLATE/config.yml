@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Help and common questions
+    url: https://poppytransit.app/support.html
+    about: Why a departure is missing, how to use an address, and how to ask privately
+  - name: Security problem
+    url: https://github.com/patricksheehan/poppy/security/policy
+    about: Please report these privately

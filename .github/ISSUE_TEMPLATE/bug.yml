@@ -1,0 +1,44 @@
+name: Something is wrong
+description: A wrong or missing departure, a crash, or anything else that doesn't work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Please leave out personal details, such as your address, and check screenshots for them.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: Screenshots help.
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where?
+      multiple: true
+      options:
+        - iPhone or iPad app
+        - iOS widget
+        - Android app
+        - Website
+        - LED sign
+        - Server or something else
+    validations:
+      required: true
+  - type: input
+    id: stop
+    attributes:
+      label: Stop, line and time
+      description: For a wrong or missing departure. Name a stop rather than where you were.
+      placeholder: 16th St Mission, BART to Richmond, Tuesday at 8:15
+  - type: input
+    id: device
+    attributes:
+      label: Device and version
+      placeholder: iPhone 16, iOS 27.1, or Firefox on Windows
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can someone else see it?
+      description: The steps, if you know them.
