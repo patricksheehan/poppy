@@ -4,6 +4,7 @@ What changed and why, newest first. The README and the code comments describe on
 
 ## 2027-01-01
 
+- **LED sign for a window:** signs of 128x64 and up draw the times three times as large, to be read from the street. Panels can be stacked in two rows, directions can have colors, the sign can dim at night, and it can show poppytransit.app once a minute. With two stops, they are shown in the order of the config, not by number.
 - **Widget age:** times dim and show their age after 5 minutes, and a checkmark shows for a minute after they load. iOS has no way to show that it is reloading a widget by itself, so this shows when that is due and when it has happened.
 - The info icon stays in place: at the left edge, so that the text next to it cannot move it, and on the website the info opens above it, as in the app. Before, opening the info there scrolled the icon away.
 - The website moved from patricksheehan.co/poppy to poppytransit.app, and the app links there. GitHub redirects the old address, which earlier versions of the app still open. The server accepts requests from both.

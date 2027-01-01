@@ -31,18 +31,22 @@ export async function openMatrix(panel: SignConfig['panel'] = {}): Promise<Displ
     );
   }
   const { LedMatrix } = lib;
+  const day = panel.brightness ?? 50;
   const matrix = new LedMatrix(
     {
       ...LedMatrix.defaultMatrixOptions(),
       rows: panel.rows ?? 32,
       cols: panel.cols ?? 64,
       chainLength: panel.chain ?? 1,
-      brightness: panel.brightness ?? 50,
+      brightness: day,
+      ...(panel.stacked && { pixelMapperConfig: 'U-mapper' }),
       hardwareMapping: panel.wiring ?? 'adafruit-hat',
     },
     { ...LedMatrix.defaultRuntimeOptions(), gpioSlowdown: panel.gpioSlowdown ?? 2 },
   );
   return ({ width, pixels }) => {
+    const hour = new Date().getHours();
+    matrix.brightness(hour >= 21 || hour < 7 ? (panel.nightBrightness ?? day) : day);
     matrix.clear();
     pixels.forEach((color, i) => {
       if (color) matrix.fgColor(color).setPixel(i % width, Math.floor(i / width));

@@ -12,12 +12,21 @@ export interface SignConfig {
   /** Show only these routes, e.g. ["14"]. */
   routes?: string[];
   labels?: Record<string, string>;
+  /** "#rrggbb" for each direction or stop, keyed like the labels. */
+  colors?: Record<string, string>;
+  /** Shows poppytransit.app for 5 seconds each minute. */
+  showAddress?: boolean;
   refreshSeconds?: number;
   panel?: {
     rows?: 16 | 32 | 64;
     cols?: 32 | 64;
     chain?: 1 | 2 | 3 | 4;
+    /** Two rows of panels: the chain runs along the top, then back along the bottom. */
+    stacked?: boolean;
+    /** Percent. */
     brightness?: number;
+    /** Percent, from 21:00 to 7:00. */
+    nightBrightness?: number;
     /** rpi-led-matrix wiring name: "adafruit-hat", "adafruit-hat-pwm" or "regular". */
     wiring?: string;
     gpioSlowdown?: 0 | 1 | 2 | 3 | 4;
@@ -60,6 +69,9 @@ export function checkConfig(config: SignConfig, env: Env): void {
     throw new Error('"stops" must list at least one stop');
   }
   if (config.source === '511' && !config.agency) throw new Error('511 needs an "agency", e.g. "SF"');
+  if (config.panel?.stacked && (config.panel.chain ?? 1) % 2) {
+    throw new Error('"stacked" needs an even "chain", which counts all the panels');
+  }
   const { keyName } = SOURCES[config.source];
   if (keyName && !env[keyName]) throw new Error(`Set ${keyName} to your API key`);
 }

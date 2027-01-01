@@ -1,0 +1,10 @@
+{
+  "source": "511",
+  "agency": "SF",
+  "stops": ["15199", "15200"],
+  "routes": ["N"],
+  "labels": { "15199": "Ocean Beach", "15200": "Caltrain/Ballpark" },
+  "colors": { "15199": "#35b0ff", "15200": "#ffa000" },
+  "showAddress": true,
+  "panel": { "chain": 4, "stacked": true, "brightness": 100, "nightBrightness": 25 }
+}

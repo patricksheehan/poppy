@@ -60,6 +60,10 @@ node sign/main.ts sign/examples/bart.json --preview
 
 **Hardware:** a Raspberry Pi (Zero 2 W, 3 or 4), a 64x32 HUB75 RGB LED panel, an Adafruit RGB Matrix Bonnet or HAT, and a 5V 4A power supply. Check [the LED driver's notes](https://github.com/hzeller/rpi-rgb-led-matrix) before using a Pi 5.
 
+**For a window,** use four of these panels with 4 mm pitch, two across and two down, which make a sign of 20 x 10 in with numbers 3.3 in tall. Start from `sign/examples/window.json`, which is for the N at Judah and 19th Avenue. Use a 5V 10A supply, and give every panel its own power cable.
+
+Chain the panels in a U. Seen from the front, the Pi connects to the top right panel, and the chain goes left, then down, and ends at the bottom right. The bottom two panels are upside down.
+
 **Set up:**
 
 1. Install Node 22.18 or later on the Pi and clone this repository.
@@ -79,8 +83,10 @@ node sign/main.ts sign/examples/bart.json --preview
 
 - `routes`: show only these, e.g. `["14"]`.
 - `labels`: rename a direction or stop, e.g. `{"North": "East Bay"}`.
+- `colors`: a color for a direction or stop, e.g. `{"North": "#35b0ff"}`.
+- `showAddress`: `true` shows poppytransit.app for 5 seconds each minute.
 - `refreshSeconds`: the default stays within each source's free limit.
-- `panel`: `rows`, `cols`, `chain`, `brightness`, `wiring`, `gpioSlowdown`. Try a higher `gpioSlowdown` if the panel flickers.
+- `panel`: `rows`, `cols`, `chain` (the number of panels), `stacked` (`true` for two rows of panels), `brightness`, `nightBrightness` (from 21:00 to 7:00), `wiring`, `gpioSlowdown`. Try a higher `gpioSlowdown` if the panel flickers.
 
 Gray-brown times come from the timetable. The others are live.
 

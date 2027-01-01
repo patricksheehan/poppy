@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import type { Departure } from '../core/types.ts';
 import { openMatrix, toAnsi, type Display } from './displays.ts';
-import { renderDepartures, renderMessage } from './render.ts';
+import { renderAddress, renderDepartures, renderMessage } from './render.ts';
 import { checkConfig, loadDepartures, refreshSeconds, type SignConfig } from './source.ts';
 
 const REDRAW_MS = 5_000;
@@ -18,11 +18,10 @@ async function main() {
   const config: SignConfig = JSON.parse(readFileSync(path, 'utf8'));
   checkConfig(config, process.env);
 
-  const size = {
-    width: (config.panel?.cols ?? 64) * (config.panel?.chain ?? 1),
-    height: config.panel?.rows ?? 32,
-  };
-  const options = { ...size, groupByStop: config.stops.length > 1, labels: config.labels };
+  const { cols = 64, rows = 32, chain = 1, stacked = false } = config.panel ?? {};
+  const size = stacked ? { width: (cols * chain) / 2, height: rows * 2 } : { width: cols * chain, height: rows };
+  const { stops, labels, colors } = config;
+  const options = { ...size, stops: stops.length > 1 ? stops : undefined, labels, colors };
 
   if (flags.once) {
     const departures = await loadDepartures(config, process.env);
@@ -43,6 +42,7 @@ async function main() {
     const now = Date.now();
     if (loadedAt === undefined) show(renderMessage(['Loading'], size));
     else if (now - loadedAt > staleMs) show(renderMessage(['No', 'connection'], size));
+    else if (config.showAddress && now % 60_000 < REDRAW_MS) show(renderAddress(size));
     else show(renderDepartures(departures, now, options));
   };
   const refresh = async () => {
