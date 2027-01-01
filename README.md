@@ -126,6 +126,16 @@ Until `EXPO_TOKEN` exists, the iOS step is skipped.
 
 In between, when Transitland no longer knows a station in the list, Poppy looks up the stops nearby instead. The server's `/status` lists such stations under `gone`. Copies of the app with an older list still get the right stops from the server.
 
+### Protecting `main`
+
+Everything on `main` is published, so it should only take pull requests that pass the checks. To set up:
+
+1. So that the station list can still update itself, make a key with `ssh-keygen -t ed25519 -N '' -C stations -f stations-key`. Add `stations-key.pub` under Settings > Deploy keys, with write access, and the contents of `stations-key` as a repository secret named `STATIONS_DEPLOY_KEY`. Then delete both files.
+2. Under Settings > Rules > Rulesets, add a branch ruleset for the default branch. Add "Deploy keys" to its bypass list. Turn on "Restrict deletions", "Block force pushes", "Require a pull request before merging" (with 0 approvals if you work alone, because you cannot approve your own) and "Require status checks to pass", with `check` and `widget`.
+3. Under Settings > Actions > General, require approval for all external contributors, so that nobody new can run workflows unseen.
+
+Pull requests from forks get no secrets. People with write access could read them through a branch, so give that only to those you trust with the deployments.
+
 ### Live times without waiting
 
 With an `API_KEY_511`, the server gets 511's live times for the whole Bay Area every 60 seconds, while it has had visitors in the last day. It is published with the timetables of all stops for the next 10 days, which `scripts/timetables.ts` makes. It also has a list of all bus stops. So it answers without asking anyone. `/status` says how old the live times are, as `feedAgeSeconds`.
@@ -181,4 +191,8 @@ That is the seconds from the press until iOS started the load, to find the locat
 
 ## Contributing
 
-Improvements are welcome, especially an Android widget and drivers for other LED displays.
+Improvements are welcome, especially an Android widget and drivers for other LED displays. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[GNU GPL v3](LICENSE), with an [exception](APP-STORE-EXCEPTION.md) that allows distribution through app stores. The icons have their own licenses, in `assets/`.
