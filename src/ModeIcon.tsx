@@ -3,6 +3,13 @@ import { Image } from 'react-native';
 import type { Mode } from '../core/types.ts';
 import { colors } from './theme';
 
+export const MODE_LABELS: Record<Mode, string> = {
+  lightRail: 'Light rail',
+  subway: 'Subway',
+  train: 'Train',
+  bus: 'Bus',
+};
+
 // All are filled, not outlines. The widget has the same ones, as images
 // (see targets/widget/expo-target.config.js).
 const ICONS = {

@@ -43,8 +43,6 @@ struct Timing {
         }
     }
 
-    static func ignoresKnownLocation(_ intent: ModesIntent) -> Bool { intent.ignoresKnownLocation }
-
     static func pressed() {
         UserDefaults.standard.set(Date.now, forKey: pressedKey)
     }
@@ -91,7 +89,6 @@ struct Timing {
     private static func format(_ seconds: Double) -> String { String(format: "%.2f", seconds) }
     #else
     init(_ intent: ModesIntent, size: String) {}
-    static func ignoresKnownLocation(_ intent: ModesIntent) -> Bool { false }
     static func pressed() {}
     func finish(_ entries: [Entry], _ modes: [Mode], failed: Bool = false) -> [Entry] { entries }
     #endif

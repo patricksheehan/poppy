@@ -4,8 +4,8 @@ export const colors = {
   button: '#FA82052E', // orange, see-through
   orange: '#FA8205',
   green: '#4DB012', // as in the icon
-  violet: '#9CA0EC', // the old solarized violet, lightened to be readable
-  text: '#C3C6F7', // violet, lighter still, to stand out from the colors of lines
+  violet: '#9CA0EC', // light enough to be readable
+  text: '#C3C6F7', // lighter than violet, to stand out from the colors of lines
   red: '#FF8C8C',
   gray: '#A9B5B5',
   bar: '#002B3659', // the background, see-through
@@ -19,3 +19,20 @@ export const text = {
   fontSize: 17,
   textTransform: 'lowercase',
 } as const;
+
+/** Keeps content in the middle of a wide screen. public/style.css has the same. */
+export const column = { width: '100%', maxWidth: 640, alignSelf: 'center' } as const;
+
+/** Times from the timetable. */
+export const scheduled = { color: colors.red, textDecorationLine: 'underline' } as const;
+
+/** A rounded button, as wide as its surroundings. */
+export const pill = {
+  height: 44,
+  borderRadius: 22,
+  alignItems: 'center',
+  justifyContent: 'center',
+  backgroundColor: colors.button,
+} as const;
+
+export const footerText = { ...text, color: colors.orange, fontSize: 13, textAlign: 'center' } as const;

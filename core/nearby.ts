@@ -1,13 +1,6 @@
-import {
-  type Access,
-  distanceMeters,
-  fetchDeparturesIfKnown,
-  findKnownStops,
-  findStops,
-  type LeftOut,
-  type StopGroup,
-  withNewLines,
-} from './transitland.ts';
+import { distanceMeters } from './geo.ts';
+import { findKnownStops, findStops, type StopGroup } from './stops.ts';
+import { type Access, fetchDeparturesIfKnown, type LeftOut } from './transitland.ts';
 import { MODES, type Departure, type LatLon, type Mode } from './types.ts';
 
 /** One stop. A mode can have several. */
@@ -15,8 +8,6 @@ export interface NearbyMode {
   mode: Mode;
   stop?: StopGroup;
   departures: Departure[];
-  /** On a mode's last stop: the ones after it, whose departures were not loaded. */
-  others?: StopGroup[];
   error?: string;
 }
 
@@ -65,7 +56,6 @@ export function createNearbyLoader(
     const used = stops.slice(0, wanted);
     const loaded = await loadStops(used);
     known.set(mode, { at: here, wanted, stops: used });
-    loaded.at(-1)!.others = withNewLines(stops).slice(wanted);
     return loaded;
   }
 

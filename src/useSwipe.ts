@@ -2,13 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Animated,
   PanResponder,
-  Platform,
   useWindowDimensions,
   type GestureResponderEvent,
   type PanResponderGestureState,
 } from 'react-native';
+import { WEB } from './platform';
 
-const WEB = Platform.OS === 'web';
 const MIN_MOVE = 12; // before it counts as a swipe rather than a tap
 const MIN_DISTANCE = 80;
 const MIN_SPEED = 0.3; // pixels per millisecond, for a short flick

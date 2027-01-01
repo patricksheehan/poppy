@@ -1,5 +1,5 @@
 import type { NearbyMode } from './nearby.ts';
-import { findKnownStops } from './transitland.ts';
+import { findKnownStops } from './stops.ts';
 import type { LatLon, Mode } from './types.ts';
 
 /** How long to count down from one answer. After this it is too old to trust. */

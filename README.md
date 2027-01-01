@@ -40,7 +40,7 @@ With your own key, a refresh uses about 7 requests, or a few more when you have 
 
 Shows the same departures on the Home Screen, in four sizes. The extra-large one fills a page and needs an iPhone with iOS 27. The others need iOS 17. All need a server (see Deployment), and you have to open the app once first. When you add it, allow it to use your location, or enter an address in the app.
 
-Its buttons choose what it shows, as in the app, and the two share one choice, including scheduled times. The small size has no room for them and just follows. The buttons do nothing while the phone is locked. After a press, what it shows is dimmed until the new times have loaded. It does not draw a separate loading state, because iOS may take long to draw a widget a second time.
+Its buttons choose what it shows, as in the app, and the two share one choice, including scheduled times. The small size has no room for them and just follows. The buttons do nothing while the phone is locked. After a press, what it shows is dimmed until the new times have loaded.
 
 To see it without unlocking, add it to the Today View, then swipe right on the Lock Screen.
 
@@ -97,7 +97,7 @@ Every push runs the checks. When they pass on `main`, `.github/workflows/ci.yml`
 
 #### Limits
 
-The server is not a way into Transitland: it only answers `/nearby`, with the next departures around one place, and `/status`, which says whether the monthly limit is reached and whether its station list is up to date. Other websites cannot use it, though scripts can ignore that. It also limits requests to Transitland, in `worker/wrangler.jsonc`: 10,000 a calendar month (UTC) as a hard cap, 1,000 a day in all, and 640 a day for each visitor, who may use them within an hour. Shared answers are free. Past a limit it gives answers up to 30 minutes old, and then says it is busy. To spread the month's requests evenly, lower the daily limit to about 320.
+The server is not a way into Transitland: it only answers `/nearby`, with the next departures around one place, and `/status`, which says whether the monthly limit is reached, whether its station list is up to date, and how old its live times are. Other websites cannot use it, though scripts can ignore that. It also limits requests to Transitland, in `worker/wrangler.jsonc`: 10,000 a calendar month (UTC) as a hard cap, 1,000 a day in all, and 640 a day for each visitor, who may use them within an hour. Shared answers are free. Past a limit it gives answers up to 30 minutes old, and then says it is busy. To spread the month's requests evenly, lower the daily limit to about 320.
 
 **Website**, to GitHub Pages. To set up, go to the repository's Settings > Pages and set Source to "GitHub Actions". You can add a custom domain on the same page, then run the workflow again so that links use it.
 
@@ -114,7 +114,7 @@ Until `EXPO_TOKEN` exists, the iOS step is skipped.
 
 ### Station list
 
-`core/stationList.ts` has the Bay Area's rail stations: BART, Muni Metro, streetcars and cable cars, Caltrain, VTA and other trains. Bus stops are always looked up.
+`core/stationList.ts` has the Bay Area's rail stations: BART, Muni Metro, streetcars and cable cars, Caltrain, VTA and other trains. Bus stops are not in it.
 
 `.github/workflows/stations.yml` makes the list again each Monday, with 1 or 2 requests to Transitland that the server's limit does not count. If it changed, it commits the new one to `main` and runs CI, which updates the server, the website and TestFlight. It stops with an error, and so an issue, if an agency has lost a fifth of its stations, which is more likely a broken feed. To make it yourself, run `TRANSITLAND_API_KEY=... node scripts/stations.ts`, with `--force` if so many really are gone.
 
@@ -136,16 +136,18 @@ When the live check, the quota check, the station list, the daily server update 
 
 ## Code
 
-- `core/`: fetches and organizes departures. No dependencies.
+- `core/`: finds stops, and fetches and organizes departures. No dependencies.
 - `src/`: the phone app.
 - `public/`: website pages. `index.html` is the page the app loads into. `privacy.html` is the privacy policy, which the app links to. Update it when the app's use of data changes. `terms.html` has the terms of use and data credits. `style.css` styles these pages to match the app, so change the two together. `icon.png` is a small copy of `assets/icon.png` for these pages. `support.html` says how to get help; the app links to it, and it is the Support URL for the App Store.
 - `targets/widget/`: the iOS widget. `npx expo prebuild` adds it to the Xcode project.
 - `sign/`: the LED sign.
-- `scripts/`: makes the station list.
-- `worker/`: the server that holds the Transitland key.
-- `legacy-ios/`: the original SwiftUI app and its Home Screen widget. Its bundled BART timetable expired in January 2024, so it shows no departures.
+- `scripts/`: makes the station list and the server's timetables.
+- `worker/`: the server that holds the Transitland key. `index.ts` takes requests, `cache.ts` answers them, `budget.ts` keeps to the limits, and `liveTimes.ts` has 511's live times and timetables.
+- `legacy-ios/`: the original SwiftUI app and its Home Screen widget, only for reference. Its BART timetable has expired, so it shows no departures.
 
-Run `npm test` and `npm run typecheck` to check changes.
+Run `npm test`, and `npm run typecheck` here and in `worker/`, to check changes.
+
+`CHANGELOG.md` has the history of changes and the reasons for them. Comments and this page only describe how things are now.
 
 ### Making the widget faster
 

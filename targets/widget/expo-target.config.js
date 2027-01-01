@@ -3,7 +3,7 @@ module.exports = (config) => ({
   type: 'widget',
   name: 'PoppyWidget',
   displayName: 'Poppy',
-  bundleIdentifier: '.departures', // legacy-ios took ".Widget", and Apple ignores case
+  bundleIdentifier: '.departures', // not ".widget", which legacy-ios has: Apple ignores case
   deploymentTarget: '17.0', // the refresh button needs it
   frameworks: ['SwiftUI', 'WidgetKit', 'AppIntents', 'CoreLocation'],
   colors: { $widgetBackground: config.backgroundColor, $accent: '#FA8205' },

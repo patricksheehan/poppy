@@ -4,7 +4,7 @@
 //   npm run bench -- --record   asks Transitland, and keeps its answers and how long they took
 //   npm run bench               replays those: the same each time, and costs no requests
 //   npm run bench -- --live     asks Transitland again, to confirm an improvement
-//   npm run bench -- --live --feed   as when the server has an API_KEY_511: see liveFeed.ts.
+//   npm run bench -- --live --feed   as when the server has an API_KEY_511: see liveTimes.ts.
 //                                    Needs the files that scripts/timetables.ts makes
 //
 // Also: --place Powell, --mode bus, --stops 4 (as the large widget), --runs 5, and --delay 300, which replays
@@ -12,11 +12,14 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
+import { TRANSITLAND } from '../core/transitland.ts';
 import { MODES } from '../core/types.ts';
 import { setUp } from './local.ts';
 
+type BenchPlace = [name: string, lat: number, lon: number];
+
 /** Around San Francisco: street stops, stations under ground, and the ends of lines. */
-const ALL_PLACES: [name: string, lat: number, lon: number][] = [
+const ALL_PLACES: BenchPlace[] = [
   ['Church & Duboce', 37.7694, -122.4292],
   ['9th & Irving', 37.7642, -122.4663],
   ['Balboa Park', 37.7213, -122.4473],
@@ -27,7 +30,7 @@ const ALL_PLACES: [name: string, lat: number, lon: number][] = [
   ['Taraval & 30th', 37.7423, -122.4897],
 ];
 /** What 511 gives with a key. Transitland passes it on. */
-const FEED_URL = 'https://transit.land/api/v2/rest/feeds/f-sf~bay~area~rg~rt/download_latest_rt/trip_updates.pb';
+const FEED_URL = `${TRANSITLAND}/feeds/f-sf~bay~area~rg~rt/download_latest_rt/trip_updates.pb`;
 const MAX_STOPS = 6; // the server's limit
 
 interface Recording {
@@ -89,9 +92,7 @@ if (options.feed) {
   globalThis.fetch = realFetch;
 }
 if (options.record) {
-  for (const [name, lat, lon] of PLACES) {
-    await time(name, lat, lon, stopsEach, record);
-  }
+  for (const place of PLACES) await time(place, record);
   mkdirSync(folder, { recursive: true });
   writeFileSync(file, JSON.stringify(recording));
   console.log(`Recorded ${asked} requests to Transitland.\n`);
@@ -99,17 +100,15 @@ if (options.record) {
 
 const all: number[] = [];
 console.log(`${'ms'.padStart(6)} ${'requests'.padStart(9)} ${'rounds'.padStart(7)}  place`);
-for (const [name, lat, lon] of PLACES) {
+for (const place of PLACES) {
   const results: Run[] = [];
-  for (let i = 0; i < runs; i++) {
-    results.push(await time(name, lat, lon, stopsEach, options.live ? ask : replay));
-  }
+  for (let i = 0; i < runs; i++) results.push(await time(place, options.live ? ask : replay));
   const times = results.map((r) => r.ms);
   all.push(...times);
   const { requests, rounds, stops } = results[0];
   console.log(
     `${Math.round(median(times))}`.padStart(6), `${requests}`.padStart(9), `${rounds}`.padStart(7),
-    ` ${name}: ${stops.join(', ') || 'no stops'}`,
+    ` ${place[0]}: ${stops.join(', ') || 'no stops'}`,
   );
 }
 console.log(`\nMedian ${Math.round(median(all))} ms, slowest ${Math.round(Math.max(...all))} ms.`);
@@ -118,10 +117,7 @@ if (options.live) console.log(`Used ${asked} requests to Transitland.`);
 
 /** One answer from a server that has nothing cached, except the live feed with --feed. Any failure ends the program. */
 async function time(
-  name: string,
-  lat: number,
-  lon: number,
-  stops: number,
+  [name, lat, lon]: BenchPlace,
   answer: (path: string, url: string) => Promise<Response>,
 ): Promise<Run> {
   const { get } = options.feed ? setUp(true, feedEnv, stored) : setUp(true, { TRANSITLAND_API_KEY: key });
@@ -146,7 +142,7 @@ async function time(
   const start = performance.now();
   if (!asksTransitland || options.record) Date.now = () => recording.at + performance.now() - start;
   try {
-    const response = await get(`/nearby?lat=${lat}&lon=${lon}&modes=${options.mode}&stops=${stops}`);
+    const response = await get(`/nearby?lat=${lat}&lon=${lon}&modes=${options.mode}&stops=${stopsEach}`);
     const json: any = await response.json();
     const ms = performance.now() - start;
     problem ??= json.error ?? json.modes.find((m: any) => m.error)?.error;

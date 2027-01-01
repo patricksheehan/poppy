@@ -1,0 +1,48 @@
+# Changelog
+
+What changed and why, newest first. The README and the code comments describe only how Poppy works now.
+
+## 2027-01-01
+
+- Tidied the code: split the largest files of the app, `core/` and the server, and removed duplicates. The server no longer sends `nearest` and `others`, which only earlier versions of the widget used, to name stops while it loaded them.
+- All text is lowercase, except the codes of lines, and the static pages use the app's font.
+- Swipe left or right to go through the kinds of transit.
+- A stop is named after its station, and light rail stops with different names are only merged when they share a line. Before, the F's Market & Main was merged with Embarcadero.
+
+## 2026-12-31
+
+- **Widget refreshes** every 15 minutes during weekday commutes. For a few hours before that it was twice a day and after moves. iOS never says when the widget is looked at, so it has recent times ready when that is likely.
+- **Widget loading:** it shows poppies when it has no recent times, and dims what it shows while it loads. Earlier versions drew the stops first, then the times. iOS always draws the widget once after a press, but may take long to draw it again, so that drawing now has the times.
+- Added the extra-large widget, which needs iOS 27, so builds use Xcode 27.
+- **Live times from 511:** with an `API_KEY_511`, the server keeps the live times, timetables and bus stops of the whole Bay Area, and answers without waiting for Transitland.
+- A move of 100 m is enough to look for new stops. It was 500 m, but Duboce and Noe is only about 450 m from Church Station.
+- The nearest stops are listed even when they have no times. Looking for others instead took a second round of requests. Four Muni stops where nothing can be boarded are left out of the station list.
+- Added `npm run bench`, and timings in debug builds of the widget.
+
+## 2026-12-29
+
+- Lighter text, filled icons, and see-through bars that blur what is behind them. The violet is Solarized's, lightened to be readable.
+- The website's icons replaced Apple's in the iPhone app and widget, because Apple's looked like outlines next to the train.
+- The website's footer moved to the end of the content, so that nothing covers what shows behind Safari's bar. The app's floats, and hides while scrolling down.
+
+## 2026-12-28
+
+- Only live times are shown, unless scheduled times are switched on. Scheduled departures without a live prediction often never show up.
+
+## 2026-12-27
+
+- **Rewrote Poppy in Expo**, with bus, light rail and train as well as BART, and added the LED sign. The SwiftUI app moved to `legacy-ios/`, and the workflow that updated its timetable is gone.
+- **Server:** a Cloudflare Worker holds the Transitland key, so that nobody needs their own. It soon stopped passing on Transitland's own answers, and got limits for each visitor and day. After a move to Transitland's pay-as-you-go plan, it got a hard cap of 10,000 requests a month, which is what the contract includes.
+- **iOS widget**, with buttons to choose a kind of transit.
+  - It shares settings through the Keychain, not an App Group, so that CI can sign it.
+  - It adds up line heights to see what fits. `ViewThatFits` drew every option for each minute, which made refreshing take many seconds.
+  - Its identifier ends in `.departures`, because the old app's widget has `.Widget`.
+- **Station list:** the Bay Area's rail stations are built in, so that they show at once. Platforms that Transitland leaves out of big stations, such as Powell's for BART, are asked for apart.
+- The names of Muni's rail stops (`core/stopNames.ts`) and the stops where nobody can board (`scripts/toStations.ts`) were last checked in December 2026.
+- People can enter an address instead of sharing their location.
+- CI deploys the server, the website and TestFlight builds. iOS builds run on GitHub instead of Expo's servers, which is free for public repositories.
+- Added the privacy, terms and support pages.
+
+## 2022-12-30 to 2023-12-15
+
+- The original SwiftUI app and widget, for BART only. The last timetable bundled with it expired in January 2024.

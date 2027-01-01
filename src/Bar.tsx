@@ -2,9 +2,8 @@ import { BlurView } from 'expo-blur';
 import { useEffect, useState, type ComponentProps, type ComponentRef, type ReactNode } from 'react';
 import { Animated, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { WEB } from './platform';
 import { colors } from './theme';
-
-const WEB = Platform.OS === 'web';
 
 interface BarProps {
   /** The website has only a top one. */

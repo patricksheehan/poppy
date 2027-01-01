@@ -6,16 +6,9 @@ import type { Departure } from './types.ts';
 const PUBLIC_KEY = 'MW9S-E7SL-26DU-VV8V';
 
 /** `station` is BART's code, e.g. "16TH": https://api.bart.gov/docs/overview/abbrev.aspx */
-export async function fetchBartDepartures(
-  station: string,
-  apiKey = PUBLIC_KEY,
-): Promise<Departure[]> {
-  const url = new URL('https://api.bart.gov/api/etd.aspx');
-  url.searchParams.set('cmd', 'etd');
-  url.searchParams.set('orig', station);
-  url.searchParams.set('key', apiKey);
-  url.searchParams.set('json', 'y');
-  return parseBartDepartures(await getJson(url), Date.now());
+export async function fetchBartDepartures(station: string): Promise<Departure[]> {
+  const params = { cmd: 'etd', orig: station, key: PUBLIC_KEY, json: 'y' };
+  return parseBartDepartures(await getJson('https://api.bart.gov/api/etd.aspx', params), Date.now());
 }
 
 export function parseBartDepartures(json: any, now: number): Departure[] {

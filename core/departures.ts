@@ -4,12 +4,9 @@ export function minutesUntil(time: number, now: number): number {
   return Math.max(0, Math.floor((time - now) / 60_000));
 }
 
-/** Drops departed vehicles, sorts, and keeps the first `count`. */
-export function upcoming(departures: Departure[], now: number, count = Infinity): Departure[] {
-  return departures
-    .filter((d) => d.time >= now)
-    .sort((a, b) => a.time - b.time)
-    .slice(0, count);
+/** Drops departed vehicles, and sorts the rest. */
+export function upcoming(departures: Departure[], now: number): Departure[] {
+  return departures.filter((d) => d.time >= now).sort((a, b) => a.time - b.time);
 }
 
 /**

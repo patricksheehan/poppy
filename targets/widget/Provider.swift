@@ -36,6 +36,7 @@ struct Provider: AppIntentTimelineProvider {
     private static let retryMinutes = 10.0
     /// After this, a lack of departures only means that the last answer has run out.
     private static let emptyIsTrueSeconds = 600.0
+
     func placeholder(in context: Context) -> Entry { .sample(at: .now) }
 
     func snapshot(for intent: ModesIntent, in context: Context) async -> Entry {
@@ -224,7 +225,6 @@ final class Locator: NSObject, CLLocationManagerDelegate {
 
     private let manager = CLLocationManager()
     private var continuation: CheckedContinuation<CLLocation, Error>?
-
     /// Fixes from before this do not count.
     private var earliest = Date.distantPast
 

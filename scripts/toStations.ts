@@ -6,7 +6,7 @@ const NOT_RAIL_AGENCIES = ['CM'];
 
 /**
  * Muni stops that the feed has on a line but where hardly anything departs, so that they
- * would stand in for the next real one. Last checked December 2026.
+ * would stand in for the next real one.
  */
 const NOT_FOR_BOARDING = [
   '13318', // 17th St & Noe St, F

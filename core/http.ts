@@ -10,7 +10,13 @@ export class HttpError extends Error {
 }
 
 /** GETs JSON. Errors name the host only, because some URLs carry API keys. */
-export async function getJson(url: URL, headers: Record<string, string> = {}): Promise<any> {
+export async function getJson(
+  address: string,
+  params: Record<string, string>,
+  headers: Record<string, string> = {},
+): Promise<any> {
+  const url = new URL(address);
+  for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {

@@ -8,12 +8,8 @@ export async function fetch511Departures(
   stopCode: string,
   apiKey: string,
 ): Promise<Departure[]> {
-  const url = new URL('https://api.511.org/transit/StopMonitoring');
-  url.searchParams.set('api_key', apiKey);
-  url.searchParams.set('agency', agency);
-  url.searchParams.set('stopCode', stopCode);
-  url.searchParams.set('format', 'json');
-  return parse511Departures(await getJson(url), stopCode);
+  const params = { api_key: apiKey, agency, stopCode, format: 'json' };
+  return parse511Departures(await getJson('https://api.511.org/transit/StopMonitoring', params), stopCode);
 }
 
 export function parse511Departures(json: any, stopCode: string): Departure[] {

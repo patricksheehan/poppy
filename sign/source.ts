@@ -1,6 +1,6 @@
 import { fetchBartDepartures } from '../core/bart.ts';
 import { fetch511Departures } from '../core/fiveEleven.ts';
-import { fetchTransitlandDepartures } from '../core/transitland.ts';
+import { fetchDeparturesIfKnown } from '../core/transitland.ts';
 import type { Departure } from '../core/types.ts';
 
 export interface SignConfig {
@@ -24,46 +24,50 @@ export interface SignConfig {
   };
 }
 
-// Seconds between refreshes for each stop, to stay inside the free quotas:
-// 511 allows 60 requests an hour, Transitland 10,000 a month.
-const SECONDS_PER_STOP = { bart: 30, '511': 65, transitland: 300 };
-
 export type Env = Record<string, string | undefined>;
 
+interface Source {
+  /** Between refreshes for each stop, to stay inside the free quota. */
+  secondsPerStop: number;
+  /** The environment variable with the API key, if it needs one. */
+  keyName?: string;
+  fetch: (stop: string, apiKey: string, config: SignConfig) => Promise<Departure[]>;
+}
+
+const SOURCES: Record<SignConfig['source'], Source> = {
+  bart: { secondsPerStop: 30, fetch: fetchBartDepartures },
+  '511': { // 60 requests an hour
+    secondsPerStop: 65,
+    keyName: 'API_KEY_511',
+    fetch: (stop, apiKey, { agency }) => fetch511Departures(agency!, stop, apiKey),
+  },
+  transitland: { // 10,000 requests a month
+    secondsPerStop: 300,
+    keyName: 'TRANSITLAND_API_KEY',
+    fetch: async (stop, apiKey) => (await fetchDeparturesIfKnown(stop, { apiKey })) ?? [],
+  },
+};
+
 export function refreshSeconds(config: SignConfig): number {
-  return config.refreshSeconds ?? SECONDS_PER_STOP[config.source] * config.stops.length;
+  return config.refreshSeconds ?? SOURCES[config.source].secondsPerStop * config.stops.length;
 }
 
 export function checkConfig(config: SignConfig, env: Env): void {
-  if (!(config.source in SECONDS_PER_STOP)) {
+  if (!(config.source in SOURCES)) {
     throw new Error('"source" must be "bart", "511" or "transitland"');
   }
   if (!Array.isArray(config.stops) || config.stops.length === 0) {
     throw new Error('"stops" must list at least one stop');
   }
   if (config.source === '511' && !config.agency) throw new Error('511 needs an "agency", e.g. "SF"');
-  const variable = { bart: undefined, '511': 'API_KEY_511', transitland: 'TRANSITLAND_API_KEY' }[
-    config.source
-  ];
-  if (variable && !env[variable]) throw new Error(`Set ${variable} to your API key`);
+  const { keyName } = SOURCES[config.source];
+  if (keyName && !env[keyName]) throw new Error(`Set ${keyName} to your API key`);
 }
 
-export async function loadDepartures(
-  config: SignConfig,
-  env: Env,
-): Promise<Departure[]> {
-  const lists = await Promise.all(
-    config.stops.map((stop) => {
-      switch (config.source) {
-        case 'bart':
-          return fetchBartDepartures(stop);
-        case '511':
-          return fetch511Departures(config.agency!, stop, env.API_KEY_511!);
-        case 'transitland':
-          return fetchTransitlandDepartures(stop, { apiKey: env.TRANSITLAND_API_KEY! });
-      }
-    }),
-  );
-  const { routes } = config;
+export async function loadDepartures(config: SignConfig, env: Env): Promise<Departure[]> {
+  const { stops, routes } = config;
+  const { keyName, fetch } = SOURCES[config.source];
+  const apiKey = (keyName && env[keyName]) ?? '';
+  const lists = await Promise.all(stops.map((stop) => fetch(stop, apiKey, config)));
   return lists.flat().filter((d) => !routes || routes.includes(d.route));
 }

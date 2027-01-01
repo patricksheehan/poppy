@@ -1,9 +1,9 @@
 // Live times for the whole Bay Area from one file, which the server keeps getting, and the
 // timetables that scripts/timetables.ts makes. Together they give what Transitland would for
 // a stop, so that nobody has to wait for it.
+import { distanceMeters } from '../core/geo.ts';
 import { stationId } from '../core/stations.ts';
 import { BAY_AREA_FEED } from '../core/stopNames.ts';
-import { distanceMeters } from '../core/transitland.ts';
 import type { LatLon } from '../core/types.ts';
 import type { BusStops, Place, StopTable } from './timetable.ts';
 

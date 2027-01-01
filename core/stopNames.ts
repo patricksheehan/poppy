@@ -1,7 +1,7 @@
 // SFMTA's data feed gives some rail stops names that riders never see: the N's
 // "Sunset Tunnel East Portal" is the inbound side of Duboce & Noe. These are the
 // names SFMTA uses on its website (sfmta.com/N and the other line pages), minus
-// notes in brackets, for the rail stops where the two differ. Last checked December 2026.
+// notes in brackets, for the rail stops where the two differ.
 const MUNI: Record<string, string> = {
   '19th ave & holloway/sf state': '19th Ave & Holloway Ave',
   '19th ave & winston/stonestown': '19th Ave & Winston Dr',

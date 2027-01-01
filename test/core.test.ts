@@ -12,7 +12,8 @@ import { loadFromServer } from '../core/server.ts';
 import { USABLE_MS, whatToShow, type ModeResult } from '../core/shown.ts';
 import { STATIONS } from '../core/stationList.ts';
 import { isEncodedStationId } from '../core/stations.ts';
-import { findKnownStops, modeOf, parseTransitlandDepartures, groupStops, placeKey } from '../core/transitland.ts';
+import { findKnownStops, groupStops, placeKey } from '../core/stops.ts';
+import { modeOf, parseTransitlandDepartures } from '../core/transitland.ts';
 import type { Departure, Mode } from '../core/types.ts';
 import { problemWith, toStations } from '../scripts/toStations.ts';
 
@@ -200,7 +201,6 @@ test('nearby: a stop without departures is shown, and no other is asked for inst
   const [nearest] = await load(AWAY, ['bus']);
   assert.equal(nearest.stop?.name, 'A & B');
   assert.equal(nearest.departures.length, 0);
-  assert.deepEqual(nearest.others!.map((s) => s.name), ['A & C']);
   assert.equal(asked, 1);
   assert.deepEqual((await load(AWAY, ['bus'], 2)).map((n) => n.departures.length), [0, 1]);
 });
@@ -335,11 +335,10 @@ test('nearby: several stops of one mode skip corners with the same lines, and lo
   assert.deepEqual(await names(2), ['A & B', 'A & D']);
   assert.equal(searches, 2); // remembered
 
-  // Asking for one names the others without loading them.
+  // Asking for one loads no others.
   asked.length = 0;
   const [only] = await createNearbyLoader({ apiKey: 'key' })(HERE, ['bus'], 1);
   assert.equal(only.stop?.name, 'A & B');
-  assert.deepEqual(only.others!.map((s) => s.name), ['A & D']); // not A & C, which adds nothing
   assert.deepEqual(asked, ['1']);
 });
 

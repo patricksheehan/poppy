@@ -9,6 +9,10 @@ private let textColor = Color(hex: "#C3C6F7")
 private let green = Color(hex: "#4DB012") // as in the icon
 private let red = Color(hex: "#FF8C8C")
 
+private func mono(_ size: Double, _ weight: Font.Weight = .regular) -> Font {
+    .system(size: size, weight: weight, design: .monospaced)
+}
+
 struct WidgetContent: View {
     var entry: Entry
     var small: Bool
@@ -24,7 +28,7 @@ struct WidgetContent: View {
             buttons
             if let timing = entry.timing {
                 Text(timing)
-                    .font(.system(size: 9, design: .monospaced))
+                    .font(mono(9))
                     .foregroundStyle(violet)
                     .lineLimit(small ? 2 : 1)
                     .minimumScaleFactor(0.6)
@@ -42,7 +46,7 @@ struct WidgetContent: View {
             Poppies()
         case let .message(text):
             Text(text)
-                .font(.system(size: (small ? 12 : 14) * textScale, design: .monospaced))
+                .font(mono((small ? 12 : 14) * textScale))
                 .foregroundStyle(textColor)
                 .minimumScaleFactor(0.7)
         }
@@ -88,7 +92,7 @@ struct WidgetContent: View {
                 refreshLabel
                 Image(systemName: "arrow.clockwise")
             }
-            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+            .font(mono(11, .semibold))
             .foregroundStyle(orange)
             .frame(maxWidth: .infinity, minHeight: 26) // the full width, so it is easy to hit
             .background(orange.opacity(0.18), in: .capsule)
@@ -137,7 +141,7 @@ struct WidgetContent: View {
         HStack(alignment: lines > 1 ? .top : .center, spacing: 6) {
             if !layout.stopNames { ModeIcon(mode: mode.mode) }
             Text(lines >= layout.noteLines(mode) ? mode.note : mode.shortNote)
-                .font(.system(size: 13 * textScale, design: .monospaced))
+                .font(mono(13 * textScale))
                 .foregroundStyle(textColor.opacity(0.7))
                 .lineLimit(lines)
                 .lineSpacing(layout.extraHeight)
@@ -149,8 +153,8 @@ struct WidgetContent: View {
     }
 }
 
-/// Works out what fits by adding up line heights. ViewThatFits would draw every option for
-/// each minute of the countdown, which made refreshing take many seconds.
+/// Works out what fits by adding up line heights. Not ViewThatFits, which draws every option for
+/// each minute of the countdown, and so takes many seconds.
 private struct ListLayout {
     static let lineSpacing = 2.0
 
@@ -274,11 +278,11 @@ private struct StopName: View {
         HStack(spacing: 6) {
             if icon { ModeIcon(mode: mode.mode) }
             Text(mode.stop?.name ?? mode.mode.label)
-                .font(.system(size: 13 * scale, weight: .semibold, design: .monospaced))
+                .font(mono(13 * scale, .semibold))
             Spacer(minLength: 0)
             if let meters = mode.stop?.distanceMeters {
                 Text(String(format: "%.1f mi", meters / 1609.34))
-                    .font(.system(size: 10 * scale, design: .monospaced))
+                    .font(mono(10 * scale))
                     .fixedSize()
             }
         }
@@ -307,11 +311,11 @@ private struct Poppies: View {
                     Text(String(art.map { Self.stems.contains($0) || $0.isWhitespace ? $0 : " " })).foregroundStyle(green)
                 }
                 .textCase(nil)
-                .font(.system(size: max(1, size), weight: .medium, design: .monospaced))
+                .font(mono(max(1, size), .medium))
                 .fixedSize()
                 if hint > 0 {
                     Text("tap refresh")
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(mono(11))
                         .foregroundStyle(textColor)
                         .frame(height: hint)
                 }
@@ -348,7 +352,7 @@ private struct RowView: View {
             Spacer(minLength: 0)
             times.fixedSize()
         }
-        .font(.system(size: 13 * scale, design: .monospaced))
+        .font(mono(13 * scale))
         .lineLimit(1)
         .accessibilityElement(children: .combine)
     }

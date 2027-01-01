@@ -13,7 +13,7 @@ enum Mode: String, Codable, CaseIterable {
     }
 }
 
-/// The server's answer to `/nearby` (see worker/index.ts). Its order is the order shown.
+/// The server's answer to `/nearby` (see worker/cache.ts). Its order is the order shown.
 struct Nearby: Codable {
     var modes: [NearbyMode]
     /// When the times were fetched, in Unix milliseconds. The server gives older ones when it is busy.
@@ -58,7 +58,7 @@ struct NearbyMode: Codable {
     /// There are times, but no live ones to show. Set by `upcoming`, not by the server.
     var onlyScheduled: Bool?
 
-    /// What to say when there are no rows, as in the app (src/App.tsx).
+    /// What to say when there are no rows, as in the app (src/StopSection.tsx).
     var note: String {
         onlyScheduled == true
             ? "No live times now. For scheduled times, tap the info icon."
@@ -78,7 +78,7 @@ struct Row: Codable {
     var label: String { route.isEmpty ? shownDestination : "\(shownRoute) \(shownDestination)" }
     /// Just "J" or "14R", but the destination when there is no such number, e.g. "Local Weekend".
     var shortLabel: String { (1...4).contains(route.count) ? shownRoute : shownDestination }
-    /// Lowercase like all text, except codes such as J or 14R, which stay as on signs (LINE_CODE in src/App.tsx).
+    /// Lowercase like all text, except codes such as J or 14R, which stay as on signs (LINE_CODE in src/StopSection.tsx).
     private var shownRoute: String {
         route.count <= 4 && !route.contains(where: { ("a"..."z").contains($0) }) ? route : route.lowercased()
     }

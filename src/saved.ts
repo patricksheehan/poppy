@@ -1,7 +1,7 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Place } from '../core/geocode.ts';
 import type { ModeResult } from '../core/shown.ts';
 import type { LatLon } from '../core/types.ts';
+import { read, write } from './storage';
 
 const STORAGE_KEY = 'nearby';
 
@@ -15,17 +15,13 @@ export interface Saved {
 
 export async function readSaved(): Promise<Saved | undefined> {
   try {
-    const saved = JSON.parse((await AsyncStorage.getItem(STORAGE_KEY)) ?? 'null');
+    const saved = JSON.parse((await read(STORAGE_KEY)) ?? 'null');
     return Array.isArray(saved?.results) && Number.isFinite(saved.here?.lat) ? saved : undefined;
   } catch {
     return undefined;
   }
 }
 
-/** If this fails, the app only starts slower next time. */
 export function writeSaved(saved: Saved | undefined): void {
-  (saved
-    ? AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(saved))
-    : AsyncStorage.removeItem(STORAGE_KEY)
-  ).catch(() => {});
+  write(STORAGE_KEY, saved ? JSON.stringify(saved) : null);
 }

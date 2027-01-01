@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
-import { network, parseLookup } from './index.ts';
+import { network } from './index.ts';
 import { setUp } from './local.ts';
+import { parseLookup } from './requests.ts';
 import type { BusStops, StopTable } from './timetable.ts';
 
 const realFetch = globalThis.fetch;
@@ -71,18 +72,6 @@ test('choosing one mode after seeing all of them reuses the stops', async () => 
   assert.equal(calls.length, before);
   await get(`${BUS}&stops=4`); // looks wider, because there is only one stop
   assert.ok(calls.slice(before).every(({ url }) => url.searchParams.get('radius') === '1600'));
-});
-
-test('an answer for one mode names the nearest stations of the others, for the widget', async () => {
-  const calls = fakeTransitland();
-  const { get } = setUp();
-  const { nearest } = await (await get(BUS)).json() as any;
-  assert.equal(calls.length, 2); // only for the bus
-  assert.deepEqual(Object.keys(nearest), ['lightRail', 'subway', 'train']);
-  assert.equal(nearest.subway[0].name, '16th Street / Mission');
-  assert.equal(nearest.subway.length, 4);
-  assert.deepEqual(Object.keys(nearest.subway[0]), ['name', 'distanceMeters']);
-  assert.deepEqual((await (await get('/nearby?lat=40.7648&lon=-73.9914&modes=bus')).json() as any).nearest, {});
 });
 
 test("Transitland's own answers are not given out", async () => {

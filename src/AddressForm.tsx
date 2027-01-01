@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { findPlaces, type Place } from '../core/geocode.ts';
+import { Button, Field, TextLink } from './controls';
 import { colors, text } from './theme';
 
 export function AddressForm({ onChoose }: { onChoose: (place: Place) => void }) {
@@ -28,30 +29,23 @@ export function AddressForm({ onChoose }: { onChoose: (place: Place) => void }) 
 
   return (
     <View style={styles.form}>
-      <TextInput
-        style={[text, styles.input]}
+      <Field
         value={query}
         onChangeText={setQuery}
         onSubmitEditing={search}
         placeholder="street address and city"
-        placeholderTextColor={colors.gray}
         accessibilityLabel="Address"
         autoComplete="street-address"
-        autoCorrect={false}
         returnKeyType="search"
       />
-      <Pressable accessibilityRole="button" style={styles.button} onPress={search}>
-        <Text style={[text, styles.buttonText]}>{searching ? 'Searching…' : 'Find stops'}</Text>
-      </Pressable>
+      <Button label={searching ? 'Searching…' : 'Find stops'} onPress={search} />
       {message && (
         <Text style={text} accessibilityLiveRegion="polite">
           {message}
         </Text>
       )}
       {places.map((place) => (
-        <Pressable key={place.label} accessibilityRole="button" onPress={() => onChoose(place)}>
-          <Text style={[text, styles.link]}>{place.label}</Text>
-        </Pressable>
+        <TextLink key={place.label} label={place.label} onPress={() => onChoose(place)} />
       ))}
       <Text style={[text, styles.credit]}>Address search by Photon, © OpenStreetMap contributors</Text>
     </View>
@@ -60,9 +54,5 @@ export function AddressForm({ onChoose }: { onChoose: (place: Place) => void }) 
 
 const styles = StyleSheet.create({
   form: { gap: 20 },
-  input: { borderWidth: 1, borderColor: colors.gray, borderRadius: 8, padding: 12, textTransform: 'none' },
-  button: { backgroundColor: colors.orange, borderRadius: 8, padding: 14, alignItems: 'center' },
-  buttonText: { color: colors.background },
-  link: { color: colors.orange, textDecorationLine: 'underline' },
   credit: { color: colors.gray, fontSize: 13 },
 });

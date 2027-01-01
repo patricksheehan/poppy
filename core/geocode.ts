@@ -10,15 +10,9 @@ export interface Place extends LatLon {
 
 /** Best match first. Empty when nothing matches. */
 export async function findPlaces(query: string): Promise<Place[]> {
-  const url = new URL(PHOTON);
-  url.searchParams.set('q', query);
-  url.searchParams.set('limit', '5');
-  let json: any;
-  try {
-    json = await getJson(url);
-  } catch {
+  const json = await getJson(PHOTON, { q: query, limit: '5' }).catch(() => {
     throw new Error('Address search is not working right now. Try again soon.');
-  }
+  });
   return parsePlaces(json);
 }
 

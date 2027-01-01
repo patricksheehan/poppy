@@ -28,8 +28,8 @@ extension WidgetFamily {
     }
 }
 
-/// Has nothing to edit, except in debug builds, because the buttons and the app do that. It keeps its old name
-/// so that widgets already on people's Home Screens still work.
+/// Has nothing to edit, except in debug builds, because the buttons and the app do that. Renaming it would
+/// break the widgets that are on people's Home Screens.
 struct ModesIntent: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Departures"
 

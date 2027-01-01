@@ -1,4 +1,4 @@
-import { distanceMeters } from './transitland.ts';
+import { distanceMeters } from './geo.ts';
 import type { LatLon } from './types.ts';
 
 /** Within this, the same stops will do. Stops can be a short walk apart, so no more than a fix may be wrong. */
