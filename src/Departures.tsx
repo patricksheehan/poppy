@@ -239,7 +239,7 @@ const WEB_SWIPE: object | undefined = WEB ? { touchAction: 'pan-y pinch-zoom' } 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   page: { flex: 1 },
-  content: { ...column, flexGrow: 1, padding: 20, gap: 32 },
+  content: { ...column, flexGrow: 1, padding: 20, gap: 26 },
   modeButtons: { ...column, flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingVertical: 8 },
   moreStops: pill,
   moreStopsText: { color: colors.orange },
