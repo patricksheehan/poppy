@@ -99,6 +99,8 @@ Gray-brown times come from the timetable. The others are live.
 | `poppy-window.yaml` | four 64x32 HUB75 panels with 4 mm pitch | the large layout, 128x64 |
 | `poppy-window-ws2812b.yaml` | six 16x16 WS2812B (NeoPixel) panels of 160 mm | a smaller layout, 48x32, with labels of about 8 letters |
 
+[The parts list](sign/PARTS.md) has links and prices for both.
+
 To set up either:
 
 1. [Install ESPHome](https://esphome.io/guides/installing_esphome) 2026.12 or later.
