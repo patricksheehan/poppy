@@ -1,4 +1,4 @@
-# The window sign on a Mini Sparkle Motion and six 16x16 WS2812B panels. See "ESPHome" in the README.
+# The window sign on a Mini Sparkle Motion and six 16x16 WS2812B panels. See "ESPHome" in sign/README.md.
 substitutions:
   # One 511 stop code for each direction, top first, and what to call it, in about 8 letters.
   top_stop: "15199"

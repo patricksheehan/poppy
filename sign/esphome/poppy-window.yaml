@@ -1,4 +1,4 @@
-# The window sign on a Matrix Portal S3 and four HUB75 panels. See "ESPHome" in the README.
+# The window sign on a Matrix Portal S3 and four HUB75 panels. See "ESPHome" in sign/README.md.
 substitutions:
   # One 511 stop code for each direction, top first, and what to call it.
   top_stop: "15199"

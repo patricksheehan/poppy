@@ -1,5 +1,5 @@
 # Checks every push. On main, then publishes the website and sends the iOS app
-# to TestFlight. Setup steps are in the README.
+# to TestFlight. Setup steps are in docs/deployment.md.
 name: CI
 on:
   push:
@@ -93,7 +93,7 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           if [ -z "$EXPO_TOKEN" ]; then
-            echo "::notice::No EXPO_TOKEN secret, so no TestFlight build. See the README."
+            echo "::notice::No EXPO_TOKEN secret, so no TestFlight build. See docs/deployment.md."
           elif [ "$EVENT" = push ] && git diff --quiet "$BEFORE" HEAD -- \
             src core assets targets index.ts app.json eas.json package.json package-lock.json; then
             echo "::notice::The app did not change, so no TestFlight build."

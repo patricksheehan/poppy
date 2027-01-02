@@ -21,7 +21,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       # main only takes pull requests, except from this key. Without it, this pushes as
-      # GitHub Actions, which works while main is not protected. See the README.
+      # GitHub Actions, which works while main is not protected. See docs/deployment.md.
       - uses: actions/checkout@v4
         with: { ssh-key: '${{ secrets.STATIONS_DEPLOY_KEY }}' }
       - uses: actions/setup-node@v4
@@ -31,7 +31,7 @@ jobs:
           HAS_DEPLOY_KEY: ${{ secrets.STATIONS_DEPLOY_KEY != '' }}
         run: |
           if [ -z "$KEY" ]; then
-            echo "::notice::No TRANSITLAND_API_KEY secret, so the list stays as it is. See the README."
+            echo "::notice::No TRANSITLAND_API_KEY secret, so the list stays as it is. See docs/deployment.md."
             exit 0
           fi
           # Pasted secrets often end in a line break.
