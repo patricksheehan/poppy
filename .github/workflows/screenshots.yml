@@ -1,9 +1,15 @@
-# Takes the App Store screenshots in store/, and the README's, of the real app and widget in
-# iPhone simulators. Only runs by hand, from the Actions tab. On main it opens a pull request
-# with them, and on another branch it commits them there.
+# Takes the App Store screenshots in store/, and the README's, of the real app and widget in an iPhone
+# simulator, and draws the other images there. Only runs by hand, from the Actions tab. On main it opens
+# a pull request with them, and on another branch it commits them there.
+# They show what is planned for next Tuesday at the chosen hour, as if it were live: see store/shots/planned.ts.
 name: Screenshots
 on:
   workflow_dispatch:
+    inputs:
+      hour:
+        description: Hour of the day to show, from 5 to 21, give or take a few minutes
+        type: number
+        default: 17
 
 permissions:
   contents: read
@@ -16,47 +22,83 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      # Everything that the app is made of, and this file, which says how.
+      - id: saved
+        uses: actions/cache@v4
+        with:
+          path: app.tgz
+          key: shots-app-${{ hashFiles('src/**', 'core/**', 'assets/**', 'targets/**', 'index.ts', 'app.json', 'package.json', 'package-lock.json', '.github/workflows/screenshots.yml') }}
+      - if: steps.saved.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
-      - run: npm ci
-      - run: npx expo prebuild --platform ios
-      - run: |
+      - if: steps.saved.outputs.cache-hit != 'true'
+        run: npm ci
+      # The widget may only use http, for the stand-in server below, with this. The app already may.
+      - if: steps.saved.outputs.cache-hit != 'true'
+        run: |
+          /usr/libexec/PlistBuddy -c 'Add :NSAppTransportSecurity dict' \
+            -c 'Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true' targets/widget/Info.plist
+      - if: steps.saved.outputs.cache-hit != 'true'
+        run: npx expo prebuild --platform ios
+      # Kept as one file, because artifacts lose which files can run.
+      - if: steps.saved.outputs.cache-hit != 'true'
+        env:
+          EXPO_PUBLIC_SERVER_URL: http://localhost:8787 # store/shots/server.ts
+        run: |
           set -o pipefail
           xcodebuild -workspace ios/Poppy.xcworkspace -scheme Poppy -configuration Release \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
             ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGN_IDENTITY=- > build.log 2>&1 \
             || { grep -E 'error:|error ' build.log | head -30; tail -40 build.log; exit 1; }
-      # As one file, because artifacts lose which files can run.
-      - run: tar czf app.tgz -C build/Build/Products/Release-iphonesimulator Poppy.app
+          tar czf app.tgz -C build/Build/Products/Release-iphonesimulator Poppy.app
       - uses: actions/upload-artifact@v4
-        with: { name: app, path: app.tgz, retention-days: 1 }
+        with: { name: app, path: app.tgz, retention-days: 1, overwrite: true }
 
+  # Does not wait for the build to start, because a new simulator takes minutes to get ready.
   shoot:
-    needs: build
     runs-on: xcode-27
     timeout-minutes: 40
-    strategy:
-      matrix:
-        # The sizes that App Store Connect asks for.
-        include:
-          - { size: iphone-6.3in, device: iPhone 17 Pro }
-          - { size: iphone-6.9in, device: iPhone 17 Pro Max }
+    permissions:
+      contents: read
+      actions: read # to get the app from this run
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: app }
-      - run: tar xzf app.tgz
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
       - run: brew install xcodegen
-      - run: sudo systemsetup -settimezone America/Los_Angeles || true
-      - run: bash store/shots/run.sh Poppy.app '${{ matrix.device }}' "$PWD/shots/${{ matrix.size }}"
+      # 9 minutes from now is about when the screenshots are taken.
+      - env:
+          HOUR: ${{ inputs.hour }}
+        run: |
+          zone=$(bash store/shots/zone.sh "$HOUR" 9)
+          echo "ZONE=$zone" >> "$GITHUB_ENV"
+      - run: bash store/shots/boot.sh 'iPhone 17 Pro' "$ZONE" shots-work
+      - name: Wait for the app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          until gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name app 2> /dev/null; do
+            build=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" \
+              --jq '.jobs[] | select(.name == "build") | .conclusion // ""' || true)
+            case $build in failure|cancelled|timed_out) echo "::error::The build did not finish"; exit 1 ;; esac
+            sleep 10
+          done
+          tar xzf app.tgz
+      - env:
+          TRANSITLAND_API_KEY: ${{ secrets.TRANSITLAND_API_KEY }}
+        run: bash store/shots/serve.sh "$ZONE" bash store/shots/run.sh Poppy.app shots-work shots/iphone-6.3in
+      - run: |
+          xcrun simctl shutdown all # it slows the rest down a lot
+          swiftc -parse-as-library store/shots/images.swift targets/widget/PoppyArt.swift -o shots-work/images
+          shots-work/images shots/iphone-6.3in shots
       - uses: actions/upload-artifact@v4
-        with: { name: 'shots-${{ matrix.size }}', path: shots, retention-days: 7 }
+        with: { name: shots, path: shots, retention-days: 7 }
       - if: failure()
         uses: actions/upload-artifact@v4
-        with: { name: 'debug-${{ matrix.size }}', path: /tmp/shots-debug, retention-days: 7 }
+        with: { name: debug, path: shots-work/debug, retention-days: 7 }
 
   save:
-    needs: shoot
+    needs: [build, shoot]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -70,7 +112,7 @@ jobs:
       - uses: actions/checkout@v4
         with: { ssh-key: '${{ secrets.STATIONS_DEPLOY_KEY }}' }
       - uses: actions/download-artifact@v4
-        with: { pattern: 'shots-*', merge-multiple: true, path: shots }
+        with: { name: shots, path: shots }
       - run: sudo apt-get install -y --no-install-recommends imagemagick > /dev/null
       - run: |
           # The App Store takes no transparency.

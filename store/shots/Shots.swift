@@ -17,10 +17,10 @@ final class Shots: XCTestCase {
         save("1-app-all")
         for (name, mode) in [("3-app-bus", "bus"), ("4-app-subway", "subway"), ("5-app-light-rail", "light rail")] {
             let button = app.buttons["Only " + mode]
-            button.tap()
+            select(button, true)
             waitForTimes()
             save(name)
-            button.tap() // back to all
+            select(button, false) // back to all
         }
     }
 
@@ -28,12 +28,16 @@ final class Shots: XCTestCase {
         XCUIDevice.shared.press(.home); sleep(2)
         XCUIDevice.shared.press(.home); sleep(2)
         home.swipeLeft(); sleep(2) // the page with the most room
-        addLargeWidget()
+        // It is still there when the simulator has been used before.
+        if !home.buttons["Refresh departures"].firstMatch.waitForExistence(timeout: 3) { addLargeWidget() }
         allowLocation()
         app.activate(); sleep(5) // leaving the app reloads the widget
         XCUIDevice.shared.press(.home)
         // Such as "0.3 mi". The first load can fail on a busy machine.
         let distance = home.staticTexts.matching(NSPredicate(format: "label MATCHES '[0-9.]+ mi'")).firstMatch
+        // Times from before would do for this test, but not for the screenshot.
+        let old = home.buttons["Refresh departures"].firstMatch
+        if old.waitForExistence(timeout: 5) { old.tap(); sleep(5) }
         for _ in 0..<8 {
             allowLocation()
             if distance.waitForExistence(timeout: 20) { break }
@@ -64,6 +68,20 @@ final class Shots: XCTestCase {
         }
         method_setImplementation(method, imp_implementationWithBlock(replacement))
     }()
+
+    /// Taps again if nothing happens, because the app can miss a tap just after another.
+    private func select(_ button: XCUIElement, _ selected: Bool) {
+        let isDone = NSPredicate(format: "isSelected == %@", NSNumber(value: selected))
+        for _ in 0..<5 {
+            button.tap()
+            let done = XCTNSPredicateExpectation(predicate: isDone, object: button)
+            if XCTWaiter.wait(for: [done], timeout: 3) == .completed { return sleepBriefly() }
+        }
+        debug("select")
+        XCTFail("\(button) does not change")
+    }
+
+    private func sleepBriefly() { usleep(500_000) }
 
     private func addLargeWidget() {
         home.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.7)).press(forDuration: 2.5)

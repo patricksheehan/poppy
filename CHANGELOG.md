@@ -16,6 +16,11 @@ What changed and why, newest first. The README and the code comments describe on
 - On iOS 26 the sheen only reaches halfway down, which left the widget darker than the app at the bottom, so there the widget has a gradient that makes up for it.
 - **Screenshots:** a workflow that someone starts by hand takes the App Store's and the README's in iPhone simulators. A browser would be much faster, but it cannot draw the widget, and the website differs from the app around the edges. It does not run on every change, because it takes long and live times make every image different.
 - The screenshots no longer wait 12 minutes for the app's animations to end. The blur of its bars is an animation that is held partway, so they never did.
+- The screenshots show a weekday at a chosen hour, whenever they are taken. At night and at weekends there were few departures. A stand-in server gives the app the planned times as live ones, so the app itself has no code for this.
+- Taking them is faster: the simulator starts while the app is being built, and a build is used again until the app changes. `store/shots/local.sh` takes them on a Mac, which is faster still.
+- `header.png` and `search.png` have the app's lighter background. A script now draws them after each time, so that they always match the app and the widget.
+- Screenshots are only of the 6.3-inch iPhone, the one size that App Store Connect asks for.
+- The test that takes them now checks that each button worked. Since the buttons scroll with the page, the app missed one, and the picture of the subway showed everything.
 - The screenshots clear any notification first. iOS sends some on a new iPhone, and one covered the app's buttons.
 - **New icon:** the widget's large ASCII poppies, in the app's colors and in place of the painted ones, to match the app. On iPhone it is Liquid Glass, with every character its own piece of glass.
 - **Ferries**, in the app, widget and website. Without `modes`, the server leaves them out too, because earlier versions of the widget cannot read them.

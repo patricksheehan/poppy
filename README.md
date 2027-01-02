@@ -202,13 +202,15 @@ The feeds have no scheduled times. Those come from Transitland, and so do all ti
 
 ### Screenshots
 
-`store/` has the screenshots to upload to App Store Connect, in the two iPhone sizes it asks for. To take them again, run "Screenshots" from the Actions tab. It builds the app, opens it near 16th and Mission in simulators, adds the widget to the Home Screen, and opens a pull request with the new images, including the one at the top of this page. On a branch other than `main`, it commits them to that branch instead.
+`store/` has the screenshots to upload to App Store Connect, in the one iPhone size that it requires, 6.3 inches (1206 × 2622). To take them again, run "Screenshots" from the Actions tab. It builds the app, opens it near 16th and Mission in a simulator, adds the widget to the Home Screen, and opens a pull request with the new images, including the one at the top of this page. On a branch other than `main`, it commits them to that branch instead.
 
-It takes about 20 minutes. The images show real departures, so run it on a weekday during the day. It uses a few of the server's monthly requests.
+You can run it at any time. The images show the departures planned for next Tuesday at the hour you choose, 5 PM unless you change it, as if they were live. `store/shots/server.ts` gives those to the app in place of the real server. It uses about 50 Transitland requests, which the server's monthly limit does not count.
 
-To set up, allow GitHub Actions to create pull requests under Settings > Actions > General. It uses the `STATIONS_DEPLOY_KEY` from Protecting `main`, so that the checks run on its pull request.
+To set up, allow GitHub Actions to create pull requests under Settings > Actions > General. It uses the `TRANSITLAND_API_KEY` secret, and the `STATIONS_DEPLOY_KEY` from Protecting `main`, so that the checks run on its pull request.
 
-`store/shots/` drives the simulators. It adds the widget by tapping through iOS's own screens, so a new iOS version can break it. If a run fails, its `debug` files show the screen at each step.
+On a Mac, `bash store/shots/local.sh` does the same much faster, and puts them in `store/`. It needs Xcode, `xcodegen`, CocoaPods, and `TRANSITLAND_API_KEY` in `.env`. `bash store/shots/local.sh 8` shows 8 AM. The simulator stays on, so that the next time is faster. `bash store/shots/local.sh stop` removes it. With `MADE_UP=1` before it, the times are made up, which needs no key and is enough to check the design.
+
+`store/shots/` drives the simulator. It adds the widget by tapping through iOS's own screens, so a new iOS version can break it. If a run fails, its `debug` files show the screen at each step.
 
 ### Monitoring
 
@@ -226,7 +228,7 @@ When the live check, the quota check, the station list, the daily server update 
 - `assets/`: the font and icons. `AppIcon.icon` is the iPhone app's icon, in layers that iOS draws as Liquid Glass. Icon Composer, which comes with Xcode, can open it. `icon.png` is the same icon without the glass, for Android and the website, so change the two together.
 - `targets/widget/`: the iOS widget. `npx expo prebuild` adds it to the Xcode project.
 - `sign/`: the LED sign.
-- `store/`: the App Store screenshots, and what takes them. `header.png` is a banner for the product page, made from the poppies in `src/Poppies.tsx` and the widget. `search.png` is the image for search results, with two of the screenshots in it.
+- `store/`: the App Store screenshots, and what takes them. `store/shots/images.swift` draws `header.png`, a banner for the product page with the poppies of the app and the widget, and `search.png`, the image for search results with two of the screenshots in it.
 - `scripts/`: makes the station list and the server's timetables.
 - `worker/`: the server that holds the Transitland key. `index.ts` takes requests, `cache.ts` answers them, `budget.ts` keeps to the limits, `liveTimes.ts` has 511's live times and timetables, and `subway.ts` has the New York City Subway's.
 - `legacy-ios/`: the original SwiftUI app and its Home Screen widget, only for reference. Its BART timetable has expired, so it shows no departures.

@@ -1,28 +1,24 @@
 #!/bin/bash
-# Takes the screenshots on one new simulator: run.sh <Poppy.app> <device type> <output folder>
+# Takes the screenshots on the simulator that boot.sh made: run.sh <Poppy.app> <work folder> <output folder>
+# The app must be built to use the server that serve.sh starts.
 set -euxo pipefail
-app=$1 device=$2 out=$3
-debug=/tmp/shots-debug
+app=$1 work=$2 out=$3
+debug=$work/debug
 mkdir -p "$out" "$debug"
-cd "$(dirname "$app")"
-app=$PWD/$(basename "$app")
-cd "$(git rev-parse --show-toplevel)/store/shots"
+work=$(cd "$work" && pwd) out=$(cd "$out" && pwd) debug=$(cd "$debug" && pwd)
+id=$(cat "$work/simulator")
 
-# The newest iOS that runs on this iPhone. Some are only for newer ones.
-runtime=$(xcrun simctl list runtimes available -j |
-  jq -r --arg device "$device" '[.runtimes[] | select(.platform == "iOS" and any(.supportedDeviceTypes[]; .name == $device))] | max_by(.version | split(".") | map(tonumber)) | .identifier')
-id=$(xcrun simctl create Shots "$device" "$runtime")
-xcrun simctl bootstatus "$id" -b
-xcrun simctl install "$id" "$app"
-xcrun simctl privacy "$id" grant location pjsheehan.Poppy
-xcrun simctl location "$id" set 37.7648,-122.4240 # near 16th and Mission
-xcrun simctl ui "$id" appearance dark
-xcrun simctl status_bar "$id" override --dataNetwork wifi --wifiBars 3 --cellularBars 4 \
-  --batteryState discharging --batteryLevel 100
+made=$(find "$app" -type f | sort | tr '\n' '\0' | xargs -0 md5 -q | md5)
+if [[ $(cat "$work/installed" 2> /dev/null) != "$made" ]]; then
+  rm -f "$work/installed"
+  xcrun simctl install "$id" "$app"
+  xcrun simctl privacy "$id" grant location pjsheehan.Poppy
+  echo "$made" > "$work/installed"
+fi
 
-xcodegen
 TEST_RUNNER_OUT=$out TEST_RUNNER_DEBUG=$debug \
-  xcodebuild test -project Shots.xcodeproj -scheme Shots -destination "id=$id" > "$debug/test.log" 2>&1 \
+  xcodebuild test-without-building -project "$work/Shots.xcodeproj" -scheme Shots -destination "id=$id" \
+  -derivedDataPath "$work/build" > "$debug/test.log" 2>&1 \
   || { grep -E 'error:|Test Case' "$debug/test.log"; tail -30 "$debug/test.log"; exit 1; }
 
 # The test leaves the widget on the Home Screen. This is without the test's own apps there.
