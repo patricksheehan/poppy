@@ -1,7 +1,7 @@
 import Foundation
 
 enum Mode: String, Codable, CaseIterable {
-    case lightRail, subway, train, bus
+    case lightRail, subway, train, bus, ferry
 
     var label: String {
         switch self {
@@ -9,6 +9,7 @@ enum Mode: String, Codable, CaseIterable {
         case .subway: "Subway"
         case .train: "Train"
         case .bus: "Bus"
+        case .ferry: "Ferry"
         }
     }
 }
@@ -22,7 +23,7 @@ struct Nearby: Codable {
     /// The server's clock may be ahead of this one.
     var updated: Date { updatedAt.map { min(.now, Date(timeIntervalSince1970: $0 / 1000)) } ?? .now }
 
-    /// Only live times, or with `timetable` only scheduled ones (as in core/departures.ts).
+    /// Only live times and those of agencies that have none, or with `timetable` only scheduled ones (as in core/departures.ts).
     /// Drops departed vehicles, then the lines left with none. Soonest line first. Keeps the
     /// stops left with none, but not modes without a stop nearby.
     func upcoming(at date: Date, timetable: Bool) -> [NearbyMode] {
@@ -33,7 +34,7 @@ struct Nearby: Codable {
                 .compactMap { row in
                     var row = row
                     row.departures = row.departures
-                        .compactMap { timetable ? $0.fromTimetable : $0.realtime ? $0 : nil }
+                        .compactMap { timetable ? $0.fromTimetable : $0.realtime || $0.timetableOnly == true ? $0 : nil }
                         .filter { $0.date >= date }
                         .sorted { $0.time < $1.time }
                     return row.departures.isEmpty ? nil : row
@@ -92,6 +93,9 @@ struct Departure: Codable {
     var realtime: Bool
     /// For a live one, when the timetable has it, if known.
     var scheduled: Double?
+
+    /// Its agency never has live times, so this shows even where only live times do.
+    var timetableOnly: Bool?
 
     /// At its scheduled time. Nil when that is not known.
     var fromTimetable: Departure? {

@@ -38,7 +38,7 @@ export function Info(props: InfoProps) {
           {place && <TextLink small label="Use my location" onPress={onUseLocation} />}
         </View>
       )}
-      {choice.timetable && (
+      {(choice.timetable || choice.ferry) && (
         <Text style={footerText}>
           <Text style={scheduled}>Red underlined times</Text> are from the timetable, not live
         </Text>

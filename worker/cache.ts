@@ -141,7 +141,7 @@ export class TransitCache {
           route: row.route,
           destination: row.destination,
           color: row.color,
-          departures: row.departures.map(({ time, realtime, scheduled }) => ({ time, realtime, scheduled })),
+          departures: row.departures.map(({ time, realtime, scheduled, timetableOnly }) => ({ time, realtime, scheduled, timetableOnly })),
         })),
         error,
       }));

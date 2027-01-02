@@ -10,11 +10,11 @@ export function upcoming(departures: Departure[], now: number): Departure[] {
 }
 
 /**
- * Only the live ones, or with `timetable` all of them at their scheduled times.
+ * Only the live ones and those of agencies that have none, or with `timetable` all of them at their scheduled times.
  * The iOS widget has the same rules, in targets/widget/Nearby.swift.
  */
 export function chooseTimes(departures: Departure[], timetable = false): Departure[] {
-  if (!timetable) return departures.filter((d) => d.realtime);
+  if (!timetable) return departures.filter((d) => d.realtime || d.timetableOnly);
   return departures.flatMap(({ scheduled, ...d }) => {
     if (!d.realtime) return [d];
     return scheduled === undefined ? [] : [{ ...d, time: scheduled, realtime: false }];

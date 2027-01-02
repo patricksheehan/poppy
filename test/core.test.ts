@@ -40,10 +40,11 @@ const rawDeparture = (trip: string, type: number, extra: any = {}) => ({
   },
 });
 
-test('route types map to the four modes', () => {
+test('route types map to the modes', () => {
   assert.deepEqual([0, 1, 2, 3, 5, 11, 401, 700, 900].map(modeOf),
     ['lightRail', 'subway', 'train', 'bus', 'lightRail', 'bus', 'subway', 'bus', 'lightRail']);
-  assert.equal(modeOf(4), undefined); // ferry
+  assert.equal(modeOf(4), 'ferry');
+  assert.equal(modeOf(6), undefined); // gondola
 });
 
 test('street corners match whichever way round they are named', () => {
@@ -91,7 +92,7 @@ test('Transitland: live time wins, cancellations go, platforms are merged', () =
           rawDeparture('a', 3), // same trip again
           rawDeparture('b', 3, { schedule_relationship: 'SKIPPED' }),
           rawDeparture('c', 3, { trip: { schedule_relationship: 'CANCELED' } }),
-          rawDeparture('d', 4), // ferry
+          rawDeparture('d', 6), // gondola
           rawDeparture('e', 3),
         ] },
       ],
@@ -101,6 +102,17 @@ test('Transitland: live time wins, cancellations go, platforms are merged', () =
   assert.deepEqual(result.map((d) => [minutesUntil(d.time, NOW), d.realtime]), [[12, true], [10, false]]);
   assert.equal(result[0].color, '#005B95');
   assert.deepEqual(result.map((d) => d.scheduled), [Date.parse('2026-12-27T20:10:00Z'), undefined]);
+});
+
+test('ferries of agencies without live times show their timetable, and no others do', () => {
+  const ferry = (trip: string, route_id: string, type = 4) =>
+    rawDeparture(trip, type, { trip: { trip_headsign: '', route: { route_id, route_type: type, route_long_name: route_id } } });
+  const all = parseTransitlandDepartures({ stops: [{ departures: [
+    ferry('a', 'GF:SSSF'), ferry('b', 'TF:TISF'), ferry('c', 'AF:Tib-AIF'), ferry('d', 'SB:OA'), ferry('e', 'GF:130', 3),
+  ] }] }, '1');
+  assert.deepEqual(chooseTimes(all).map((d) => [d.destination, d.realtime]),
+    [['GF:SSSF', false], ['TF:TISF', false], ['AF:Tib-AIF', false]]);
+  assert.equal(chooseTimes(all, true).length, 5);
 });
 
 test('BART: minutes, "Leaving" and cancelled trains', () => {
@@ -471,10 +483,24 @@ test('choice: scheduled times stay on whatever else changes', () => {
 
 test('choice: bad or contradictory storage is ignored', () => {
   for (const bad of ['', 'x', 'null', '[]', '{"hidden":3}', '{"selected":"boat","hidden":["boat"]}',
-    '{"hidden":["lightRail","subway","train","bus"]}']) {
+    '{"hidden":["lightRail","subway","train","bus"]}', '{"selected":"ferry"}', '{"ferry":"yes"}']) {
     assert.deepEqual(parseChoice(bad), { hidden: [] }, bad);
   }
   assert.deepEqual(parseChoice('{"selected":"bus","hidden":["bus"]}'), { hidden: ['bus'] });
+});
+
+test('choice: ferries are off until they are switched on', () => {
+  const before = parseChoice('{"hidden":["bus"]}'); // as stored before there were ferries
+  assert.deepEqual(availableModes(before), ['lightRail', 'subway', 'train']);
+  const on = toggleHidden(before, 'ferry');
+  assert.deepEqual(on, { hidden: ['bus'], ferry: true });
+  assert.deepEqual(parseChoice(JSON.stringify(on)), on);
+  assert.deepEqual(availableModes(on), ['lightRail', 'subway', 'train', 'ferry']);
+  assert.equal(stepSelected(on, -1).selected, 'ferry');
+  assert.deepEqual(toggleHidden(toggleSelected(on, 'ferry'), 'ferry'), before); // no longer selected
+  const only = parseChoice('{"hidden":["lightRail","subway","train","bus"],"ferry":true}');
+  assert.deepEqual(availableModes(only), ['ferry']);
+  assert.equal(toggleHidden(only, 'ferry'), only); // the last one
 });
 
 test('age: relative within the hour, then a time, then a date too', () => {
@@ -505,6 +531,13 @@ test('station list: the nearest are known without asking', () => {
   assert.ok(STATIONS.every(([id, , , , lines]) =>
     [id, ...Object.values(lines).flatMap(([, platforms]) => platforms)].every((s) => /^[\w:&.-]+$/.test(s))));
   assert.ok(STATIONS.every(([, name, lat, lon]) => name && lat > 36 && lat < 40 && lon < -120 && lon > -124));
+});
+
+test('station list: ferries of every agency at one terminal are together', () => {
+  const names = (lat: number, lon: number) => findKnownStops({ lat, lon }, 'ferry')!.map((g) => [g.name, g.stopIds.length]);
+  assert.deepEqual(names(37.806, -122.41)[0], ['San Francisco Ferry Terminal', 2]); // Treasure Island's gate is nearer
+  assert.deepEqual(names(37.873, -122.456)[0], ['Tiburon Ferry Terminal', 2]);
+  assert.deepEqual(names(37.8683, -122.435)[0], ['Angel Island', 2]);
 });
 
 test('nearby: listed stations need no search, unless one is gone', async () => {

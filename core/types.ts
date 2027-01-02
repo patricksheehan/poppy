@@ -1,7 +1,10 @@
-export type Mode = 'lightRail' | 'subway' | 'train' | 'bus';
+export type Mode = 'lightRail' | 'subway' | 'train' | 'bus' | 'ferry';
 
 /** In the order they are shown. */
-export const MODES: Mode[] = ['lightRail', 'subway', 'train', 'bus'];
+export const MODES: Mode[] = ['lightRail', 'subway', 'train', 'bus', 'ferry'];
+
+/** Those that show until someone chooses otherwise. Ferries have to be switched on. */
+export const USUAL_MODES: Mode[] = MODES.filter((mode) => mode !== 'ferry');
 
 export interface Departure {
   mode: Mode;
@@ -16,6 +19,8 @@ export interface Departure {
   time: number;
   /** False when this is only a timetable entry, with no live prediction. */
   realtime: boolean;
+  /** Its agency never has live times, so this shows even where only live times do. */
+  timetableOnly?: true;
   /** For a live one, when the timetable has it, if known. */
   scheduled?: number;
   /** "#rrggbb" */

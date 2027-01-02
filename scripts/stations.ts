@@ -1,4 +1,4 @@
-// Writes core/stationList.ts, the rail stations that Poppy knows without asking.
+// Writes core/stationList.ts, the rail stations and ferry terminals that Poppy knows without asking.
 // .github/workflows/stations.yml runs this weekly. By hand:
 //   TRANSITLAND_API_KEY=... node scripts/stations.ts
 import { writeFileSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { askTransitland, ROUTE_TYPES } from '../core/transitland.ts';
 import { problemWith, toStations } from './toStations.ts';
 
 const PAGE = 1000;
-const types = [...ROUTE_TYPES.lightRail, ...ROUTE_TYPES.subway, ...ROUTE_TYPES.train].join();
+const types = [...ROUTE_TYPES.lightRail, ...ROUTE_TYPES.subway, ...ROUTE_TYPES.train, ...ROUTE_TYPES.ferry].join();
 
 const raw: any[] = [];
 while (true) {

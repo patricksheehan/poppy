@@ -30,11 +30,15 @@ export const ROUTE_TYPES: Record<Mode, number[]> = {
   subway: [1, 12, ...range(400, 405)], // metro (BART too), monorail
   train: [2, ...range(100, 117)], // rail, e.g. Caltrain and Amtrak
   bus: [3, 11, ...range(200, 209), ...range(700, 716), 800], // bus, trolleybus
+  ferry: [4, 1000, 1200],
 };
 
 export function modeOf(routeType: number): Mode | undefined {
   return (Object.keys(ROUTE_TYPES) as Mode[]).find((m) => ROUTE_TYPES[m].includes(routeType));
 }
+
+/** The Bay Area's ferry agencies without live times: Golden Gate, Treasure Island, and Angel Island from Tiburon. */
+const TIMETABLE_ONLY = /^(GF|TF|AF):/;
 
 /** For each station, the platforms that its own answer lacked. */
 export type LeftOut = Map<string, string[]>;
@@ -96,12 +100,13 @@ export function parseTransitlandDepartures(json: any, stopId: string): Departure
         if (found.get(key)?.realtime && !live) continue;
         found.set(key, {
           mode,
-          route: lineName(route.route_short_name),
+          route: mode === 'ferry' ? '' : lineName(route.route_short_name), // riders never see a ferry's code
           destination: d.stop_headsign || d.trip.trip_headsign || route.route_long_name || '',
           direction: String(d.trip.direction_id ?? ''),
           stopId,
           time,
           realtime: Boolean(live),
+          ...(!live && mode === 'ferry' && TIMETABLE_ONLY.test(route.route_id) && { timetableOnly: true as const }),
           ...(live && !Number.isNaN(scheduled) && { scheduled }),
           color: route.route_color ? `#${String(route.route_color).replace('#', '')}` : undefined,
         });
