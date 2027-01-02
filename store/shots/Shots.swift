@@ -7,6 +7,7 @@ final class Shots: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = false
+        _ = Self.ignoreAnimations
     }
 
     func test1App() {
@@ -44,6 +45,24 @@ final class Shots: XCTestCase {
         XCTAssert(distance.exists, "The widget has no departures")
         sleep(5)
     }
+
+    /// XCTest waits up to a minute, before and after each tap, for the app's animations to end. The blur of
+    /// Poppy's bars is an animation that is held partway, so they never do. This leaves animations out of the
+    /// wait, only for Poppy. XCTest has no public way to. Without this method the test still works, but slowly.
+    private static let ignoreAnimations: Void = {
+        let wait = NSSelectorFromString("waitForQuiescenceIncludingAnimationsIdle:usingActivity:isPreEvent:")
+        guard let process = NSClassFromString("XCUIApplicationProcess"),
+              let method = class_getInstanceMethod(process, wait),
+              method_getTypeEncoding(method).map({ String(cString: $0) }) == "v28@0:8B16B20B24"
+        else { return print("XCTest has changed, so each tap waits for animations") }
+        typealias Wait = @convention(c) (NSObject, Selector, Bool, Bool, Bool) -> Void
+        let original = unsafeBitCast(method_getImplementation(method), to: Wait.self)
+        let replacement: @convention(block) (NSObject, Bool, Bool, Bool) -> Void = { app, animations, activity, before in
+            let isPoppy = app.value(forKey: "bundleID") as? String == "pjsheehan.Poppy"
+            original(app, wait, animations && !isPoppy, activity, before)
+        }
+        method_setImplementation(method, imp_implementationWithBlock(replacement))
+    }()
 
     private func addLargeWidget() {
         home.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.7)).press(forDuration: 2.5)
