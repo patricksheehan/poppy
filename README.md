@@ -222,7 +222,7 @@ When the live check, the quota check, the station list, the daily server update 
 
 - `core/`: finds stops, and fetches and organizes departures. No dependencies.
 - `src/`: the phone app.
-- `public/`: website pages. `index.html` is the page the app loads into. `privacy.html` is the privacy policy, which the app links to. Update it when the app's use of data changes. `terms.html` has the terms of use and data credits. `style.css` styles these pages to match the app, so change the two together. `icon.png` is a small copy of `assets/icon.png` for these pages. `support.html` says how to get help; the app links to it, and it is the Support URL for the App Store.
+- `public/`: website pages. `index.html` is the page the app loads into. `privacy.html` is the privacy policy, which the app links to. Update it when the app's use of data changes. `terms.html` has the terms of use and data credits. `style.css` styles these pages to match the app, so change the two together. `field.js` draws the poppies behind all of them on wide screens. `icon.png` is a small copy of `assets/icon.png` for these pages. `support.html` says how to get help; the app links to it, and it is the Support URL for the App Store.
 - `assets/`: the font and icons. `AppIcon.icon` is the iPhone app's icon, in layers that iOS draws as Liquid Glass. Icon Composer, which comes with Xcode, can open it. `icon.png` is the same icon without the glass, for Android and the website, so change the two together.
 - `targets/widget/`: the iOS widget. `npx expo prebuild` adds it to the Xcode project.
 - `sign/`: the LED sign.
