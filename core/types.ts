@@ -19,6 +19,8 @@ export interface Departure {
   time: number;
   /** False when this is only a timetable entry, with no live prediction. */
   realtime: boolean;
+  /** Its agency never has live times, so this shows even where only live times do. */
+  timetableOnly?: true;
   /** For a live one, when the timetable has it, if known. */
   scheduled?: number;
   /** "#rrggbb" */

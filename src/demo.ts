@@ -47,6 +47,7 @@ const STOPS: [mode: Mode, name: string, distanceMeters: number, lines: Line[]][]
   ]],
   ['ferry', 'San Francisco Ferry Terminal', 4_100, [
     ['', 'Oakland Ferry Terminal', '#4FAB47', [9, 54]],
+    ['', 'Sausalito', '#CC3333', [16, 76], false],
     ['', 'Vallejo Ferry Terminal', '#F68B1F', [24, 84]],
   ]],
 ];
@@ -62,6 +63,7 @@ export function demoNearby(modes: Mode[], stopsEach: number): NearbyMode[] {
         minutes.map((m) => ({
           mode, route, destination, color, direction: '', stopId: 'demo', realtime,
           time: at(m),
+          ...(mode === 'ferry' && !realtime && { timetableOnly: true as const }),
           scheduled: realtime ? at(m - 1) : undefined, // all a minute late
         })),
       ),

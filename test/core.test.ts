@@ -104,6 +104,17 @@ test('Transitland: live time wins, cancellations go, platforms are merged', () =
   assert.deepEqual(result.map((d) => d.scheduled), [Date.parse('2026-12-27T20:10:00Z'), undefined]);
 });
 
+test('ferries of agencies without live times show their timetable, and no others do', () => {
+  const ferry = (trip: string, route_id: string, type = 4) =>
+    rawDeparture(trip, type, { trip: { trip_headsign: '', route: { route_id, route_type: type, route_long_name: route_id } } });
+  const all = parseTransitlandDepartures({ stops: [{ departures: [
+    ferry('a', 'GF:SSSF'), ferry('b', 'TF:TISF'), ferry('c', 'AF:Tib-AIF'), ferry('d', 'SB:OA'), ferry('e', 'GF:130', 3),
+  ] }] }, '1');
+  assert.deepEqual(chooseTimes(all).map((d) => [d.destination, d.realtime]),
+    [['GF:SSSF', false], ['TF:TISF', false], ['AF:Tib-AIF', false]]);
+  assert.equal(chooseTimes(all, true).length, 5);
+});
+
 test('BART: minutes, "Leaving" and cancelled trains', () => {
   const estimate = (minutes: string, cancelflag = '0') => ({ minutes, direction: 'North', hexcolor: '#ffff33', cancelflag });
   const result = parseBartDepartures({ root: { station: [{ abbr: '16TH', etd: [

@@ -24,7 +24,7 @@ Transitland covers agencies worldwide, so this is not limited to the Bay Area.
 
 Tap a kind of transit at the top to see only its nearest stops, and tap it again to see every kind. You can also swipe left or right to go through them. To hide a kind you never use, or to add ferries, which are off at first, tap the info icon at the bottom.
 
-It shows only live times. To see the timetable instead, tap the info icon and switch on "Scheduled times only". Those times are red and underlined. Of the Bay Area's ferries, only San Francisco Bay Ferry has live times, so the others need that switch.
+It shows only live times. To see the timetable instead, tap the info icon and switch on "Scheduled times only". Those times are red and underlined. Golden Gate, Treasure Island and Angel Island ferries have no live times, so theirs show without the switch too.
 
 If you do not share your location, you can enter an address instead. To change it later, tap the info icon at the bottom. [Photon](https://photon.komoot.io), a free public service, looks it up.
 

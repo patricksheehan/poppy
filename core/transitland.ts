@@ -37,6 +37,9 @@ export function modeOf(routeType: number): Mode | undefined {
   return (Object.keys(ROUTE_TYPES) as Mode[]).find((m) => ROUTE_TYPES[m].includes(routeType));
 }
 
+/** The Bay Area's ferry agencies without live times: Golden Gate, Treasure Island, and Angel Island from Tiburon. */
+const TIMETABLE_ONLY = /^(GF|TF|AF):/;
+
 /** For each station, the platforms that its own answer lacked. */
 export type LeftOut = Map<string, string[]>;
 
@@ -103,6 +106,7 @@ export function parseTransitlandDepartures(json: any, stopId: string): Departure
           stopId,
           time,
           realtime: Boolean(live),
+          ...(!live && mode === 'ferry' && TIMETABLE_ONLY.test(route.route_id) && { timetableOnly: true as const }),
           ...(live && !Number.isNaN(scheduled) && { scheduled }),
           color: route.route_color ? `#${String(route.route_color).replace('#', '')}` : undefined,
         });

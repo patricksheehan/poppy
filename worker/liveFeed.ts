@@ -61,7 +61,7 @@ export function departuresFrom(stopId: string, table: StopTable, days: number[],
           },
           trip: {
             trip_id: tripId, trip_headsign: headsign, direction_id: direction,
-            route: { route_type: type, route_short_name: name, route_long_name: longName, route_color: color },
+            route: { route_id: route, route_type: type, route_short_name: name, route_long_name: longName, route_color: color },
           },
         }];
       });
