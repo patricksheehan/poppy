@@ -9,13 +9,14 @@ import { chooseTimes, toRows } from '../core/departures.ts';
 import type { Place } from '../core/geocode.ts';
 import type { Mode } from '../core/types.ts';
 import { AddressForm } from './AddressForm';
+import { Background } from './Background';
 import { Bar } from './Bar';
 import { Info } from './Info';
 import { ModeButtons } from './ModeControls';
 import { WEB } from './platform';
 import { Poppies } from './Poppies';
 import { StopSection } from './StopSection';
-import { colors, column, footerText, pill, screen, text } from './theme';
+import { colors, column, footerText, pill, text } from './theme';
 import { useNearby } from './useNearby';
 import { useScrolledDown } from './useScrolledDown';
 import { useSwipe } from './useSwipe';
@@ -46,6 +47,7 @@ export function Departures(props: DeparturesProps) {
     place,
     selected ? [selected] : availableModes(choice),
     selected ? stops : 1,
+    choice.timetable ?? false,
   );
   const mayHaveMore = selected && complete && nearby?.length === stops && stops < MAX_STOPS;
   const noTimes = nearby?.every((n) => toRows(chooseTimes(n.departures, choice.timetable), now).length === 0);
@@ -133,6 +135,7 @@ export function Departures(props: DeparturesProps) {
         <ModeButtons choice={choice} onPress={(mode) => select(toggleSelected(choice, mode))} />
       </Bar>
       <BlurTargetView ref={setContent} style={[styles.screen, WEB_CLIP]}>
+        <Background />
         <Animated.View {...swipe.panHandlers} style={[styles.page, WEB_SWIPE, swipe.style]}>
           <ScrollView
             ref={scroller}
@@ -234,7 +237,7 @@ const WEB_CLIP: object | undefined = WEB ? { overflowX: 'clip' } : undefined;
 const WEB_SWIPE: object | undefined = WEB ? { touchAction: 'pan-y pinch-zoom' } : undefined;
 
 const styles = StyleSheet.create({
-  screen,
+  screen: { flex: 1 },
   page: { flex: 1 },
   content: { ...column, flexGrow: 1, padding: 20, gap: 32 },
   modeButtons: { ...column, flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingVertical: 8 },

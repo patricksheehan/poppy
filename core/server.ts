@@ -8,6 +8,8 @@ export async function loadFromServer(
   here: LatLon,
   modes: Mode[],
   stopsEach: number,
+  /** Whether scheduled times will be shown. */
+  timetable = false,
 ): Promise<{ nearby: NearbyMode[]; updatedAt: number }> {
   const json = await getJson(`${server}/nearby`, {
     // Four decimals, about 10 m, is as exact as this needs to be.
@@ -15,6 +17,7 @@ export async function loadFromServer(
     lon: here.lon.toFixed(4),
     modes: modes.join(','),
     stops: String(stopsEach),
+    ...(timetable && { timetable: 'true' }),
   }).catch((e) => {
     throw e instanceof HttpError && e.status === 429 ? new Error('Poppy is busy. Try again later.') : e;
   });

@@ -1,4 +1,4 @@
-# Makes the list of rail stations again each week (see scripts/stations.ts), and
+# Makes the list of rail stations again each week (see scripts/stations.ts and subway.ts), and
 # publishes it if it changed. alert.yml reports failures.
 name: Station list
 on:
@@ -37,11 +37,12 @@ jobs:
           # Pasted secrets often end in a line break.
           export TRANSITLAND_API_KEY="$(printf %s "$KEY" | tr -d '[:space:]')"
           node scripts/stations.ts
+          node scripts/subway.ts
           if git diff --quiet; then exit 0; fi
           git diff --stat
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'Update the list of rail stations' core/stationList.ts
+          git commit -m 'Update the list of rail stations' core/stationList.ts worker/subwayList.ts
           git push
           # CI tests the list before it publishes it. A push with the deploy key starts CI by
           # itself, but one as GitHub Actions does not.

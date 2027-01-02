@@ -43,6 +43,7 @@ interface Source {
     here: LatLon,
     modes: Mode[],
     stopsEach: number,
+    timetable: boolean,
   ) => Promise<{ nearby: NearbyMode[]; updatedAt: number }>;
 }
 
@@ -60,7 +61,7 @@ const DEMO_HERE: LatLon = { lat: 0, lon: 0 };
 
 /**
  * The nearest `stopsEach` stops for each of `modes`. Uses `place` when there is
- * one, and otherwise the device's location.
+ * one, and otherwise the device's location. `timetable` is for showing scheduled times.
  */
 export function useNearby(
   apiKey: string,
@@ -68,6 +69,7 @@ export function useNearby(
   place: Place | null,
   modes: Mode[],
   stopsEach: number,
+  timetable: boolean,
 ) {
   const source = useMemo((): Source => {
     if (demo) {
@@ -75,9 +77,10 @@ export function useNearby(
     }
     if (SERVER_URL) return { place, load: (...wanted) => loadFromServer(SERVER_URL, ...wanted) };
     const loadNearby = createNearbyLoader({ apiKey });
-    return { place, load: async (...wanted) => ({ nearby: await loadNearby(...wanted), updatedAt: Date.now() }) };
+    return { place, load: async (here, wanted, count) => ({ nearby: await loadNearby(here, wanted, count), updatedAt: Date.now() }) };
   }, [apiKey, demo, place]);
-  const wantedKey = `${modes.join()} ${stopsEach}`;
+  // Only the server leaves out some scheduled times when they are not wanted.
+  const wantedKey = `${modes.join()} ${stopsEach}${SERVER_URL && !demo && timetable ? ' timetable' : ''}`;
   /** Newest first, so that going back to other modes shows something at once. */
   const [results, setResults] = useState<Result[]>([]);
   /** The position that the stops are for. It stays the same object until the device has moved. */
@@ -133,7 +136,7 @@ export function useNearby(
       const groups: Mode[][] = [modes.filter((m) => m !== 'bus'), modes.filter((m) => m === 'bus')];
       const outcomes = await Promise.allSettled(
         groups.filter((group) => group.length > 0).map(async (group) => {
-          const { nearby, updatedAt } = await source.load(here, group, stopsEach);
+          const { nearby, updatedAt } = await source.load(here, group, stopsEach, timetable);
           if (!isCurrent() || used.current?.here !== here) return;
           const fresh = group.map((mode): Result => (
             { source, here, mode, stopsEach, updatedAt, nearby: nearby.filter((n) => n.mode === mode) }

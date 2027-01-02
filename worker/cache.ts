@@ -8,10 +8,12 @@ import { Budget, dayOf, HOUR_MS, MONTH, type Spending } from './budget.ts';
 import type { Env } from './index.ts';
 import { FEED, FEED_EVERY_MS, FEED_USED, LiveTimes } from './liveTimes.ts';
 import { parseLookup, type Lookup, type Nearby } from './requests.ts';
+import { isSubwayStation, Subway, SUBWAY_FEED, subwayStopsNear } from './subway.ts';
 
 const STALE_MS = HOUR_MS / 2; // how old an answer may be when there is no newer one
 const BUSY = 'Poppy is busy. Try again later.';
 const BUS_TYPES = ROUTE_TYPES.bus.join(',');
+const SUBWAY_TYPES = ROUTE_TYPES.subway.join(',');
 /** Enough departures of each line to count down from for an hour without asking again. */
 const PER_ROW = 12;
 const LEFT_OUT = 'leftOut';
@@ -54,6 +56,7 @@ export class TransitCache {
   private env: Env;
   private budget: Budget;
   private liveTimes: LiveTimes;
+  private subway = new Subway();
   private pending = new Map<string, Promise<Answer>>();
   /** Listed stations that Transitland did not have, since this instance started. */
   private gone = new Set<string>();
@@ -83,24 +86,35 @@ export class TransitCache {
   }
 
   /** Runs here, not in the Worker, because Workers get little computing time on the free plan. */
-  private async nearby({ here, modes: wanted, stopsEach }: Nearby, visitor: string): Promise<Answer> {
+  private async nearby({ here, modes: wanted, stopsEach, timetable }: Nearby, visitor: string): Promise<Answer> {
     let updatedAt = Date.now();
     let busy = false;
-    let busStopsAreRight = true;
+    /** Those of bus stops and of New York's subway. */
+    let listsAreRight = true;
     /** GTFS stop_ids by Transitland's ids. */
     const stopIds = new Map(LISTED);
+    /** Ids in subwayList.ts by Transitland's. */
+    const subwayIds = new Map<string, string>();
     const { stations: leftOut } = await this.loadLeftOut();
     const leftOutBefore = JSON.stringify([...leftOut]);
 
     const liveDepartures = async (path: string) => {
       const stop = /^\/stops\/([^/]+)\/departures$/.exec(path)?.[1];
-      const stopId = stop && stopIds.get(decodeURIComponent(stop));
-      const known = stopId ? await this.liveTimes.departures(stopId) : undefined;
+      if (!stop) return undefined;
+      const id = decodeURIComponent(stop);
+      const stopId = stopIds.get(id);
+      const known = stopId ? await this.liveTimes.departures(stopId)
+        : timetable ? undefined : await this.subway.departures(subwayIds.get(id) ?? id);
       if (known) updatedAt = Math.min(updatedAt, known.fetchedAt);
       return known?.json;
     };
-    const busStops = async (path: string, params: Record<string, string>) => {
-      if (path !== '/stops' || params.served_by_route_types !== BUS_TYPES || !busStopsAreRight) return undefined;
+    const listedStops = async (path: string, params: Record<string, string>) => {
+      if (path !== '/stops' || !listsAreRight) return undefined;
+      if (params.served_by_route_types === SUBWAY_TYPES) {
+        const stations = subwayStopsNear(here, Number(params.radius));
+        return stations && { stops: stations };
+      }
+      if (params.served_by_route_types !== BUS_TYPES) return undefined;
       const stops = await this.liveTimes.busStops(here, Number(params.radius));
       for (const { stop_id, parent } of stops ?? []) {
         for (const id of [stop_id, parent?.stop_id]) if (id) stopIds.set(stationId(id), id);
@@ -119,18 +133,22 @@ export class TransitCache {
         return json;
       }
       for (const found of json.stops ?? []) {
-        if (found.feed_version?.feed?.onestop_id !== BAY_AREA_FEED) continue;
-        for (const place of [found, found.parent]) if (place) stopIds.set(String(place.id), place.stop_id);
+        const feed = found.feed_version?.feed?.onestop_id;
+        for (const place of [found, found.parent]) {
+          if (!place) continue;
+          if (feed === BAY_AREA_FEED) stopIds.set(String(place.id), place.stop_id);
+          if (feed === SUBWAY_FEED) subwayIds.set(String(place.id), `${feed}:${place.stop_id}`);
+        }
       }
       return json;
     };
 
     const load = createNearbyLoader({
       request: async (path, params) =>
-        (await liveDepartures(path)) ?? (await busStops(path, params)) ?? fromTransitland(path, params),
+        (await liveDepartures(path)) ?? (await listedStops(path, params)) ?? fromTransitland(path, params),
     }, (id) => {
-      if (LISTED.has(id)) this.gone.add(id);
-      else busStopsAreRight = false; // Transitland is asked for them next
+      if (LISTED.has(id) || isSubwayStation(id)) this.gone.add(id);
+      if (!LISTED.has(id)) listsAreRight = false; // Transitland is asked for them next
     }, leftOut);
     try {
       const now = Date.now();

@@ -22,6 +22,7 @@
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   const canvas = document.createElement('canvas');
   canvas.ariaHidden = 'true';
+  // In front of the page's gradient, which has the same z-index.
   canvas.style.cssText = 'position: fixed; top: 0; left: 0; z-index: -1; margin: 0; pointer-events: none';
   document.body.prepend(canvas);
   const ctx = canvas.getContext('2d');
@@ -110,8 +111,6 @@
   function start() {
     cancelAnimationFrame(request);
     canvas.hidden = !wide.matches;
-    // The page's own background, on <html>, is behind the field.
-    document.body.style.backgroundColor = wide.matches ? 'transparent' : '';
     if (!wide.matches) return;
     plant();
     draw(last / 1000);

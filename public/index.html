@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover" />
-    <!-- Safari on iPhone colors its top and bottom bars from this and the page background. Keep both the same as `background` in src/theme.ts. -->
-    <meta name="theme-color" content="#002B36" />
+    <!-- Safari on iPhone colors its top and bottom bars from this and the page background. Keep them the same as `backgroundTop` and `backgroundBottom` in src/theme.ts. -->
+    <meta name="theme-color" content="#214651" />
     <title>%WEB_TITLE%</title>
     <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
     <style id="expo-reset">
@@ -13,9 +13,17 @@
       body {
         margin: 0;
       }
-      html,
-      body {
-        background-color: #002B36;
+      html {
+        background-color: #0C3540;
+      }
+      /* Stays in place while the page scrolls. Reaches past the screen's edges, to also show behind Safari's bars. */
+      html::before {
+        content: "";
+        position: fixed;
+        z-index: -1;
+        inset: -120px 0;
+        background: linear-gradient(#214651 120px, #0C3540 calc(100% - 120px));
+        pointer-events: none;
       }
       /* Keeps room for a scrollbar, so that nothing moves sideways when the info makes the page long enough for one. */
       html {

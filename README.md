@@ -174,7 +174,7 @@ Until `EXPO_TOKEN` exists, the iOS step is skipped.
 
 `core/stationList.ts` has the Bay Area's rail stations: BART, Muni Metro, streetcars and cable cars, Caltrain, VTA and other trains. It also has the ferry terminals. Bus stops are not in it.
 
-`.github/workflows/stations.yml` makes the list again each Monday, with 1 or 2 requests to Transitland that the server's limit does not count. If it changed, it commits the new one to `main` and runs CI, which updates the server, the website and TestFlight. It stops with an error, and so an issue, if an agency has lost a fifth of its stations, which is more likely a broken feed. To make it yourself, run `TRANSITLAND_API_KEY=... node scripts/stations.ts`, with `--force` if so many really are gone.
+`.github/workflows/stations.yml` makes the list again each Monday, with about 6 requests to Transitland that the server's limit does not count. If it changed, it commits the new one to `main` and runs CI, which updates the server, the website and TestFlight. It stops with an error, and so an issue, if an agency has lost a fifth of its stations, which is more likely a broken feed. To make it yourself, run `TRANSITLAND_API_KEY=... node scripts/stations.ts`, with `--force` if so many really are gone.
 
 In between, when Transitland no longer knows a station in the list, Poppy looks up the stops nearby instead. The server's `/status` lists such stations under `gone`. Copies of the app with an older list still get the right stops from the server.
 
@@ -194,6 +194,12 @@ With an `API_KEY_511`, the server gets 511's live times for the whole Bay Area e
 
 `.github/workflows/server.yml` makes the timetables again each day and publishes the server. When 511 fails, or an agency has just changed its timetable, or without that key, the server asks Transitland for times.
 
+### New York City Subway
+
+The server gets the subway's live times from the MTA, which needs no key. It asks when someone is near a station and the times it has are older than 45 seconds. `worker/subwayList.ts` has the stations of the subway, PATH and AirTrain Newark, so nobody has to wait for Transitland to find them. `node scripts/subway.ts` makes that list, each Monday along with the other one.
+
+The feeds have no scheduled times. Those come from Transitland, and so do all times when the MTA's feeds fail. PATH and AirTrain Newark always do.
+
 ### Screenshots
 
 `store/` has the screenshots to upload to App Store Connect, in the two iPhone sizes it asks for. To take them again, run "Screenshots" from the Actions tab. It builds the app, opens it near 16th and Mission in simulators, adds the widget to the Home Screen, and opens a pull request with the new images, including the one at the top of this page. On a branch other than `main`, it commits them to that branch instead.
@@ -206,7 +212,7 @@ To set up, allow GitHub Actions to create pull requests under Settings > Actions
 
 ### Monitoring
 
-`.github/workflows/live.yml` checks four times a day that the server gives upcoming departures and that the website loads. On the 1st of each month it also sends a fresh build to TestFlight, where builds expire after 90 days. In a fork, change the addresses in it.
+`.github/workflows/live.yml` checks four times a day that the server gives upcoming departures, and live ones for New York's subway, and that the website loads. On the 1st of each month it also sends a fresh build to TestFlight, where builds expire after 90 days. In a fork, change the addresses in it.
 
 `.github/workflows/quota.yml` asks the server once a day whether it has reached the monthly limit. If so, it opens an issue assigned to the repository's owner, once a month, and closes it when requests are available again. In a fork, change the address in it. The live check may fail then too, because the server has no new departures to give.
 
@@ -222,7 +228,7 @@ When the live check, the quota check, the station list, the daily server update 
 - `sign/`: the LED sign.
 - `store/`: the App Store screenshots, and what takes them. `header.png` is a banner for the product page, made from the poppies in `src/Poppies.tsx` and the widget.
 - `scripts/`: makes the station list and the server's timetables.
-- `worker/`: the server that holds the Transitland key. `index.ts` takes requests, `cache.ts` answers them, `budget.ts` keeps to the limits, and `liveTimes.ts` has 511's live times and timetables.
+- `worker/`: the server that holds the Transitland key. `index.ts` takes requests, `cache.ts` answers them, `budget.ts` keeps to the limits, `liveTimes.ts` has 511's live times and timetables, and `subway.ts` has the New York City Subway's.
 - `legacy-ios/`: the original SwiftUI app and its Home Screen widget, only for reference. Its BART timetable has expired, so it shows no departures.
 
 Run `npm test`, and `npm run typecheck` here and in `worker/`, to check changes.

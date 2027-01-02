@@ -132,6 +132,8 @@ struct Provider: AppIntentTimelineProvider {
 private struct Request: Hashable {
     var modes: [Mode]
     var stopsEach: Int
+    /// Whether scheduled times will be shown, which the server otherwise leaves out for some agencies.
+    var timetable: Bool
     var server: URL?
     /// Nil to use the device's location.
     var place: Place?
@@ -142,6 +144,7 @@ private struct Request: Hashable {
     init(_ choice: Choice, _ settings: Settings, _ family: WidgetFamily, press: Date?, ignoresKnownLocation: Bool) {
         modes = choice.shown
         stopsEach = Provider.stopsEach(choice, family)
+        timetable = choice.timetable ?? false
         server = settings.serverUrl
         place = settings.place
         self.press = press
@@ -208,7 +211,7 @@ private actor Loads {
             URLQueryItem(name: "lon", value: String(format: "%.4f", here.longitude)),
             URLQueryItem(name: "modes", value: wanted.modes.map(\.rawValue).joined(separator: ",")),
             URLQueryItem(name: "stops", value: String(wanted.stopsEach)),
-        ])
+        ] + (wanted.timetable ? [URLQueryItem(name: "timetable", value: "true")] : []))
         let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         let start = Date.now
         let (data, response) = try await URLSession.shared.data(for: request)
