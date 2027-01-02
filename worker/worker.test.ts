@@ -168,7 +168,7 @@ test('an IPv6 customer is one visitor', () => {
 
 test('nearby answers with every mode in order, ready to show', async () => {
   const time = new Date(Date.now() + 600_000).toISOString();
-  const types: Record<string, number> = { 1: 0, 2: 1, 3: 2, 4: 3 };
+  const types: Record<string, number> = { 1: 0, 2: 1, 3: 2, 4: 3, 5: 4 };
   globalThis.fetch = (async (input: any) => {
     const url = new URL(String(input));
     const id = /stops\/(\d+)\/departures/.exec(url.pathname)?.[1];
@@ -196,6 +196,8 @@ test('nearby answers with every mode in order, ready to show', async () => {
   const some = await (await get('/nearby?lat=40.7648&lon=-73.9914&modes=bus,subway')).json() as any;
   assert.deepEqual(some.modes.map((m: any) => m.mode), ['subway', 'bus']); // in the usual order
   assert.equal((await get('/nearby?lat=40.7648&lon=-73.9914&modes=boat')).status, 404);
+  const ferry = await (await get('/nearby?lat=40.7648&lon=-73.9914&modes=ferry')).json() as any;
+  assert.deepEqual(ferry.modes.map((m: any) => m.mode), ['ferry']); // only when asked for
 
   assert.equal((await get('/nearby?lat=40.7648&lon=-73.9914&modes=bus&stops=6')).status, 200);
   for (const bad of ['stops=2', 'modes=bus,subway&stops=2', 'modes=bus&stops=7', 'modes=bus&stops=0', 'modes=bus&stops=1.5']) {

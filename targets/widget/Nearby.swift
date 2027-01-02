@@ -1,7 +1,7 @@
 import Foundation
 
 enum Mode: String, Codable, CaseIterable {
-    case lightRail, subway, train, bus
+    case lightRail, subway, train, bus, ferry
 
     var label: String {
         switch self {
@@ -9,6 +9,7 @@ enum Mode: String, Codable, CaseIterable {
         case .subway: "Subway"
         case .train: "Train"
         case .bus: "Bus"
+        case .ferry: "Ferry"
         }
     }
 }

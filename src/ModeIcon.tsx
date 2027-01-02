@@ -8,6 +8,7 @@ export const MODE_LABELS: Record<Mode, string> = {
   subway: 'Subway',
   train: 'Train',
   bus: 'Bus',
+  ferry: 'Ferry',
 };
 
 // All are filled, not outlines. The widget has the same ones, as images
@@ -16,6 +17,7 @@ const ICONS = {
   lightRail: 'tram',
   subway: 'subway',
   bus: 'bus',
+  ferry: 'ferry',
 } as const satisfies Record<Exclude<Mode, 'train'>, string>;
 
 interface ModeIconProps {

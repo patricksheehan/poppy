@@ -1,4 +1,4 @@
-import type { RailMode, Station } from '../core/stations.ts';
+import type { ListedMode, Station } from '../core/stations.ts';
 import { modeOf } from '../core/transitland.ts';
 
 // The feed calls Commute.org's shuttle buses trains.
@@ -17,7 +17,7 @@ const NOT_FOR_BOARDING = [
 
 /** Transitland's stops as stations, in an order that does not depend on theirs. */
 export function toStations(rawStops: any[]): Station[] {
-  const found = new Map<string, { name: string; lat: number; lon: number; lines: Map<RailMode, { routes: Set<string>; platforms: Set<string> }> }>();
+  const found = new Map<string, { name: string; lat: number; lon: number; lines: Map<ListedMode, { routes: Set<string>; platforms: Set<string> }> }>();
   for (const raw of rawStops) {
     const place = raw.parent ?? raw; // a station gives the departures of all its platforms
     const coordinates = place.geometry?.coordinates ?? raw.geometry?.coordinates;
@@ -51,7 +51,7 @@ export function toStations(rawStops: any[]): Station[] {
 
 /** Why `next` should not replace `old`: a broken feed could otherwise remove an operator. */
 export function problemWith(next: Station[], old: Station[]): string | undefined {
-  for (const agency of ['BA', 'SF', 'CT', 'SC']) { // BART, Muni, Caltrain, VTA
+  for (const agency of ['BA', 'SF', 'CT', 'SC', 'SB', 'GF']) { // BART, Muni, Caltrain, VTA, and the two big ferry agencies
     const count = (list: Station[]) =>
       list.filter(([, , , , lines]) => Object.values(lines).some(([routes]) => routes.some((id) => id.startsWith(`${agency}:`)))).length;
     const [now, before] = [count(next), count(old)];

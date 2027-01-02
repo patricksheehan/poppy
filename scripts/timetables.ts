@@ -4,6 +4,7 @@
 import { createReadStream, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { BAY_AREA_FEED, riderName } from '../core/stopNames.ts';
 import { modeOf } from '../core/transitland.ts';
 import { type BusStops, fileOf, FILES, type Place, type StopTable, type TimetableFile } from '../worker/timetable.ts';
 
@@ -101,6 +102,10 @@ function add(id: string, calls: Call[]): void {
     const next = calls.findIndex((c, k) => k > i && !Number.isNaN(c.seconds));
     if (before && next > 0) call.seconds = Math.round(before.seconds + (calls[next].seconds - before.seconds) / (next - i + 1));
   });
+  // The feed seldom says where a ferry goes. On a round trip its route's name has to do.
+  const placeOf = (stop: string) => parents.get(stop) ?? stop;
+  const last = placeOf(calls.at(-1)!.stop);
+  const end = modeOf(route[0]) === 'ferry' ? riderName(places.get(last)?.[0] ?? '', BAY_AREA_FEED) : '';
   for (const call of calls.slice(0, -1)) { // nobody boards at the last
     const stop = tables.get(call.stop);
     if (!stop || !call.boards || Number.isNaN(call.seconds)) continue;
@@ -109,7 +114,7 @@ function add(id: string, calls: Call[]): void {
       if (at === undefined) known.set(key, at = list.push(make()) - 1);
       return at;
     };
-    const headsign = call.headsign || trip.headsign;
+    const headsign = call.headsign || trip.headsign || (placeOf(call.stop) === last ? '' : end);
     const line = index(stop.lines, stop.table.lines, `${trip.route}|${headsign}|${trip.direction}`, () => [...route, headsign, trip.direction, trip.route]);
     const service = index(stop.services, stop.table.services, trip.service, () => [...daysOf.get(trip.service)!].sort((a, b) => a - b));
     stop.table.trips.push([id, call.seconds, line, service, call.sequence]);

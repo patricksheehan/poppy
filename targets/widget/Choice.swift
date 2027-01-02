@@ -6,13 +6,15 @@ import Security
 struct Choice: Codable, Equatable {
     /// The only mode to show, with several stops. Nil for every mode that is not hidden.
     var selected: Mode?
-    /// Modes without even a button. Never all of them.
+    /// Modes without even a button. Never all that could have one. Ferries are never in it.
     var hidden: [Mode] = []
+    /// Ferries have a button. They have none when nil.
+    var ferry: Bool?
     /// Show scheduled times only. Live times only when nil.
     var timetable: Bool?
 
     /// The modes that have a button.
-    var available: [Mode] { Mode.allCases.filter { !hidden.contains($0) } }
+    var available: [Mode] { Mode.allCases.filter { $0 == .ferry ? ferry == true : !hidden.contains($0) } }
     /// The modes to load.
     var shown: [Mode] { selected.map { [$0] } ?? available }
 
@@ -26,7 +28,7 @@ struct Choice: Codable, Equatable {
               var choice = try? JSONDecoder().decode(Choice.self, from: data),
               !choice.available.isEmpty
         else { return Choice() }
-        if let selected = choice.selected, choice.hidden.contains(selected) { choice.selected = nil }
+        if let selected = choice.selected, !choice.available.contains(selected) { choice.selected = nil }
         return choice
     }
 

@@ -12,6 +12,7 @@ module.exports = (config) => ({
     subway: '../../assets/subway.png',
     train: '../../assets/train.png',
     bus: '../../assets/bus.png',
+    ferry: '../../assets/ferry.png',
   },
   entitlements: {
     // To read what the app shares. Not an App Group, because Expo can only register

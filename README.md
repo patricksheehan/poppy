@@ -22,15 +22,15 @@ Unless it has a server to use (see Deployment), the app asks for a free [Transit
 
 Transitland covers agencies worldwide, so this is not limited to the Bay Area.
 
-Tap a kind of transit at the top to see only its nearest stops, and tap it again to see every kind. You can also swipe left or right to go through them. To hide a kind you never use, tap the info icon at the bottom.
+Tap a kind of transit at the top to see only its nearest stops, and tap it again to see every kind. You can also swipe left or right to go through them. To hide a kind you never use, or to add ferries, which are off at first, tap the info icon at the bottom.
 
-It shows only live times. To see the timetable instead, tap the info icon and switch on "Scheduled times only". Those times are red and underlined.
+It shows only live times. To see the timetable instead, tap the info icon and switch on "Scheduled times only". Those times are red and underlined. Of the Bay Area's ferries, only San Francisco Bay Ferry has live times, so the others need that switch.
 
 If you do not share your location, you can enter an address instead. To change it later, tap the info icon at the bottom. [Photon](https://photon.komoot.io), a free public service, looks it up.
 
 It opens with the stops and times it showed last, and gets new ones meanwhile. It checks your location whenever it refreshes and every 30 seconds while on screen, and looks for stops again once you have moved more than 100 m.
 
-It knows the Bay Area's BART, Muni, Caltrain and other rail stations by itself (see Station list), so those show at once.
+It knows the Bay Area's BART, Muni, Caltrain and other rail stations and ferry terminals by itself (see Station list), so those show at once.
 
 With your own key, a refresh uses about 7 requests, or a few more when you have moved. It refreshes when opened and every 2 minutes while on screen. The free plan allows 10,000 a month.
 
@@ -120,7 +120,7 @@ Until `EXPO_TOKEN` exists, the iOS step is skipped.
 
 ### Station list
 
-`core/stationList.ts` has the Bay Area's rail stations: BART, Muni Metro, streetcars and cable cars, Caltrain, VTA and other trains. Bus stops are not in it.
+`core/stationList.ts` has the Bay Area's rail stations: BART, Muni Metro, streetcars and cable cars, Caltrain, VTA and other trains. It also has the ferry terminals. Bus stops are not in it.
 
 `.github/workflows/stations.yml` makes the list again each Monday, with 1 or 2 requests to Transitland that the server's limit does not count. If it changed, it commits the new one to `main` and runs CI, which updates the server, the website and TestFlight. It stops with an error, and so an issue, if an agency has lost a fifth of its stations, which is more likely a broken feed. To make it yourself, run `TRANSITLAND_API_KEY=... node scripts/stations.ts`, with `--force` if so many really are gone.
 

@@ -60,6 +60,14 @@ const SHARED: Record<string, string> = {
   powell: 'Powell Station',
 };
 
+// Ferry terminals that several agencies use, each with its own name, or with notes in it.
+const FERRY: Record<string, string> = {
+  'angel island-no service to tiburon': 'Angel Island',
+  'ayala cove pier - angel island': 'Angel Island',
+  'san francisco': 'San Francisco Ferry Terminal',
+  'tiburon-no service to angel island': 'Tiburon Ferry Terminal',
+};
+
 /** Transitland's id for the feed that covers every Bay Area agency. */
 export const BAY_AREA_FEED = 'f-sf~bay~area~rg';
 
@@ -68,5 +76,5 @@ export function riderName(name: string, feed: string): string {
   if (feed !== BAY_AREA_FEED) return name;
   // The regional feed changes some capitals ("Sf Zoo").
   const key = name.toLowerCase().replace(/\s+/g, ' ').trim();
-  return MUNI[key] ?? SHARED[key] ?? name;
+  return MUNI[key] ?? SHARED[key] ?? FERRY[key] ?? name;
 }

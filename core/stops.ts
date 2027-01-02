@@ -11,6 +11,7 @@ const SEARCH_RADII: Record<Mode, number[]> = {
   lightRail: [1_600, 5_000],
   subway: [3_200, 25_000],
   train: [3_200, 25_000],
+  ferry: [3_200, 25_000],
 };
 
 /** A place to board, made up of one or more stops (both sides of the street). */
@@ -74,7 +75,7 @@ export function findKnownStops(here: LatLon, mode: Mode, wanted = 1): StopGroup[
 /** Groups the stops. If several are wanted, leaves out street stops that only repeat the lines of nearer ones. */
 function worthListing(rawStops: any[], here: LatLon, mode: Mode, wanted: number): StopGroup[] {
   const groups = groupStops(rawStops, here, mode);
-  if (wanted === 1 || mode === 'subway' || mode === 'train') return groups; // those are all stations
+  if (wanted === 1 || mode === 'subway' || mode === 'train' || mode === 'ferry') return groups; // those are all stations
   const seen = new Set<string>();
   return groups.filter(({ routeIds }) => {
     const isNew = routeIds.length === 0 || routeIds.some((id) => !seen.has(id));
@@ -84,6 +85,7 @@ function worthListing(rawStops: any[], here: LatLon, mode: Mode, wanted: number)
 }
 
 const SAME_PLACE_METERS = 150; // when the names match
+const SAME_TERMINAL_METERS = 250; // ferries leave from gates along the shore
 const ADJACENT_METERS = 40; // whatever the names
 const MAX_STOPS_PER_GROUP = 4; // each stop costs one API request
 
@@ -115,6 +117,7 @@ export function groupStops(rawStops: any[], here: LatLon, mode: Mode): StopGroup
   // one has live predictions for all of them.
   if (left.some((s) => s.feed === BAY_AREA_FEED)) left = left.filter((s) => s.feed === BAY_AREA_FEED);
 
+  const samePlace = mode === 'ferry' ? SAME_TERMINAL_METERS : SAME_PLACE_METERS;
   const groups: StopGroup[] = [];
   while (left.length > 0) {
     // Opposite sides of a street are separate stops, usually with the same (or
@@ -133,7 +136,7 @@ export function groupStops(rawStops: any[], here: LatLon, mode: Mode): StopGroup
         (s) =>
           s.feed === nearest.feed &&
           !isApart(s) &&
-          distanceMeters(s.at, nearest.at) <= (sameName(s) ? SAME_PLACE_METERS : ADJACENT_METERS),
+          distanceMeters(s.at, nearest.at) <= (sameName(s) ? samePlace : ADJACENT_METERS),
       )
       .sort((a, b) => Number(sameName(b)) - Number(sameName(a)));
     const used = members.slice(0, MAX_STOPS_PER_GROUP);

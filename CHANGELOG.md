@@ -2,6 +2,12 @@
 
 What changed and why, newest first. The README and the code comments describe only how Poppy works now.
 
+## 2027-01-02
+
+- **Ferries**, in the app, widget and website. They are off until switched on behind the info icon, because most people never take one. The choice is stored as `ferry`, not in `hidden`, so that they are also off for people who chose their modes before. Without `modes`, the server leaves them out too, because earlier versions of the widget cannot read them.
+- 511's data seldom says where a ferry goes, so the server's timetables name the trip's last stop. With your own key, the route's name shows instead.
+- Golden Gate, Treasure Island and Angel Island ferries have no live times, so they only show with "Scheduled times only".
+
 ## 2027-01-01
 
 - **LED sign for a window:** signs of 128x64 and up draw the times three times as large, to be read from the street. Panels can be stacked in two rows, directions can have colors, the sign can dim at night, and it can show poppytransit.app once a minute. With two stops, they are shown in the order of the config, not by number.

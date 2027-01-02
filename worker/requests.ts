@@ -1,6 +1,6 @@
 // Checks what visitors ask for, and what the server then asks Transitland.
 import { isEncodedStationId } from '../core/stations.ts';
-import { MODES, type LatLon, type Mode } from '../core/types.ts';
+import { MODES, USUAL_MODES, type LatLon, type Mode } from '../core/types.ts';
 
 const MAX_RADIUS_METERS = 25_000; // the widest search in core/stops.ts
 const MAX_STOPS = 6; // the app shows up to 6, and the widget 4
@@ -18,7 +18,7 @@ export interface Lookup {
 }
 
 /**
- * `/nearby?lat=&lon=` is everything the app or widget shows, in one small answer.
+ * `/nearby?lat=&lon=` is everything the app or widget usually shows, in one small answer.
  * `&modes=subway,bus` limits it to those, which is faster and costs fewer requests.
  * `&modes=bus&stops=3` gives several stops, which takes a single mode.
  */
@@ -26,7 +26,7 @@ export function parseNearby(url: URL): Nearby | undefined {
   if (url.pathname !== '/nearby') return undefined;
   const here = { lat: number(url, 'lat'), lon: number(url, 'lon') };
   const wanted = url.searchParams.get('modes')?.split(',');
-  const modes = wanted ? MODES.filter((mode) => wanted.includes(mode)) : MODES;
+  const modes = wanted ? MODES.filter((mode) => wanted.includes(mode)) : USUAL_MODES;
   const stopsEach = Number(url.searchParams.get('stops') ?? 1);
   const valid =
     isOnEarth(here) &&

@@ -45,6 +45,10 @@ const STOPS: [mode: Mode, name: string, distanceMeters: number, lines: Line[]][]
     ['9', 'Downtown', '#005B95', [3, 15, 27]],
     ['9', 'Visitacion Valley', '#005B95', [7, 19, 31]],
   ]],
+  ['ferry', 'San Francisco Ferry Terminal', 4_100, [
+    ['', 'Oakland Ferry Terminal', '#4FAB47', [9, 54]],
+    ['', 'Vallejo Ferry Terminal', '#F68B1F', [24, 84]],
+  ]],
 ];
 
 /** Made-up departures, for trying the app without an API key. */
