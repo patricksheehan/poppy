@@ -1,6 +1,6 @@
 // What the screenshots show: departures planned for a weekday, as if they were live and now.
 import { toRows } from '../../core/departures.ts';
-import { createNearbyLoader } from '../../core/nearby.ts';
+import { createNearbyLoader, type NearbyMode } from '../../core/nearby.ts';
 import { askTransitland, type Access } from '../../core/transitland.ts';
 import { parseNearby } from '../../worker/requests.ts';
 
@@ -58,17 +58,23 @@ export function createAnswerer(access: Access, started = new Date()) {
   return async (url: URL, now = Date.now()) => {
     const nearby = parseNearby(url);
     if (!nearby) return undefined;
-    const modes = (await load(nearby.here, nearby.modes, nearby.stopsEach)).map(({ mode, stop, departures, error }) => ({
-      mode,
-      stop: stop && { name: stop.name, distanceMeters: Math.round(stop.distanceMeters) },
-      rows: toRows(departures.map((d) => ({ ...d, time: d.time + later })), now, PER_ROW).map((row) => ({
-        route: row.route,
-        destination: row.destination,
-        color: row.color,
-        departures: row.departures.map((d) => ({ time: d.time, realtime: true, scheduled: d.time })),
-      })),
-      error,
-    }));
-    return { modes, updatedAt: now };
+    const planned = await load(nearby.here, nearby.modes, nearby.stopsEach);
+    return toAnswer(planned.map((n) => ({ ...n, departures: n.departures.map((d) => ({ ...d, time: d.time + later })) })), now);
   };
+}
+
+/** What the server in worker/ would say, with every departure live. */
+export function toAnswer(nearby: NearbyMode[], now: number) {
+  const modes = nearby.map(({ mode, stop, departures, error }) => ({
+    mode,
+    stop: stop && { name: stop.name, distanceMeters: Math.round(stop.distanceMeters) },
+    rows: toRows(departures, now, PER_ROW).map((row) => ({
+      route: row.route,
+      destination: row.destination,
+      color: row.color,
+      departures: row.departures.map((d) => ({ time: d.time, realtime: true, scheduled: d.time })),
+    })),
+    error,
+  }));
+  return { modes, updatedAt: now };
 }

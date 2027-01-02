@@ -17,10 +17,10 @@ final class Shots: XCTestCase {
         save("1-app-all")
         for (name, mode) in [("3-app-bus", "bus"), ("4-app-subway", "subway"), ("5-app-light-rail", "light rail")] {
             let button = app.buttons["Only " + mode]
-            button.tap()
+            select(button, true)
             waitForTimes()
             save(name)
-            button.tap() // back to all
+            select(button, false) // back to all
         }
     }
 
@@ -64,6 +64,20 @@ final class Shots: XCTestCase {
         }
         method_setImplementation(method, imp_implementationWithBlock(replacement))
     }()
+
+    /// Taps again if nothing happens, because the app can miss a tap just after another.
+    private func select(_ button: XCUIElement, _ selected: Bool) {
+        let isDone = NSPredicate(format: "isSelected == %@", NSNumber(value: selected))
+        for _ in 0..<5 {
+            button.tap()
+            let done = XCTNSPredicateExpectation(predicate: isDone, object: button)
+            if XCTWaiter.wait(for: [done], timeout: 3) == .completed { return sleepBriefly() }
+        }
+        debug("select")
+        XCTFail("\(button) does not change")
+    }
+
+    private func sleepBriefly() { usleep(500_000) }
 
     private func addLargeWidget() {
         home.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.7)).press(forDuration: 2.5)
