@@ -112,11 +112,19 @@ struct WidgetContent: View {
     /// Shows as much as fits: stop names when there is room, and at least one line per stop.
     private func departures(_ modes: [NearbyMode]) -> some View {
         GeometryReader { space in
-            let layout: ListLayout = entry.choice.selected == nil
+            let fitted: ListLayout = entry.choice.selected == nil
                 ? .best(for: modes, size: space.size, stopNames: !small, scale: textScale)
                 : .oneMode(modes, size: space.size, scale: textScale)
             // The larger text is only for the extra-large size, which often has room to spare.
-            list(modes, layout: textScale > 1 ? layout.spread(over: space.size.height) : layout)
+            let layout = textScale > 1 ? fitted.spread(over: space.size.height) : fitted
+            let left = CGSize(width: space.size.width, height: space.size.height - layout.height - 12)
+            list(modes, layout: layout)
+                .frame(width: space.size.width, height: space.size.height, alignment: .topLeading)
+                .overlay(alignment: .bottom) {
+                    if let picture = PoppyPicture.largest(in: left) {
+                        picture.accessibilityHidden(true)
+                    }
+                }
         }
     }
 
@@ -257,7 +265,7 @@ private struct ListLayout {
         return layout
     }
 
-    private var height: Double {
+    var height: Double {
         let lines = rows.map { $0 + (stopNames ? 1 : 0) }
         return lines.reduce(0) { $0 + Double($1) * (lineHeight + Self.lineSpacing) - Self.lineSpacing }
             + modeSpacing * Double(rows.count - 1)
@@ -311,25 +319,13 @@ private struct StopName: View {
 /// Shown when there are no recent times, so that there is something to dim while they load.
 private struct Poppies: View {
     @Environment(\.widgetFamily) private var family
-    private static let stems: Set<Character> = ["|", "/", "\\", "X", "0"] // and buds
 
     var body: some View {
         GeometryReader { space in
-            let art = self.art
-            let lines = art.split(separator: "\n", omittingEmptySubsequences: false)
-            let columns = Double(lines.map(\.count).max() ?? 1)
             // The small sizes need the room for the flowers, and have the button right below.
             let hint = family == .systemSmall || family == .systemMedium ? 0.0 : 14
-            // A character is about 0.62 as wide as the font's size, and a line 1.2 times as high.
-            let size = min(18, space.size.width / (columns * 0.62), (space.size.height - hint - 2) / (Double(lines.count) * 1.2))
             VStack(spacing: 2) {
-                ZStack(alignment: .topLeading) {
-                    Text(String(art.map { Self.stems.contains($0) ? " " : $0 })).foregroundStyle(orange)
-                    Text(String(art.map { Self.stems.contains($0) || $0.isWhitespace ? $0 : " " })).foregroundStyle(green)
-                }
-                .textCase(nil)
-                .font(mono(max(1, size), .medium))
-                .fixedSize()
+                PoppyPicture(art: art, space: CGSize(width: space.size.width, height: space.size.height - hint - 2))
                 if hint > 0 {
                     Text("tap refresh")
                         .font(mono(11))
@@ -349,6 +345,45 @@ private struct Poppies: View {
         case .systemMedium: PoppyArt.medium
         default: family.isExtraLarge ? PoppyArt.extraLarge : PoppyArt.large
         }
+    }
+}
+
+/// One of the drawings in PoppyArt, as large as fits.
+private struct PoppyPicture: View {
+    private static let stems: Set<Character> = ["|", "/", "\\", "X", "0"] // and buds
+    private static let smallestFont = 5.5 // below this they no longer look like flowers
+
+    private var art: String
+    private var fontSize: Double
+    private var area: Double
+
+    init(art: String, space: CGSize, largestFont: Double = 18) {
+        let lines = art.split(separator: "\n", omittingEmptySubsequences: false)
+        // A character is about 0.62 as wide as the font's size, and a line 1.2 times as high.
+        let width = Double(lines.map(\.count).max() ?? 1) * 0.62
+        let height = Double(lines.count) * 1.2
+        self.art = art
+        fontSize = min(largestFont, space.width / width, space.height / height)
+        area = fontSize * fontSize * width * height
+    }
+
+    /// The drawing that fills the most of a space below the departures, or nil if none fits. The limit to the
+    /// font is for a detailed drawing in a large space, not a simple one enlarged.
+    static func largest(in space: CGSize) -> PoppyPicture? {
+        [PoppyArt.small, PoppyArt.medium, PoppyArt.large, PoppyArt.extraLarge]
+            .map { PoppyPicture(art: $0, space: space, largestFont: 12) }
+            .filter { $0.fontSize >= smallestFont }
+            .max { $0.area < $1.area }
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Text(String(art.map { Self.stems.contains($0) ? " " : $0 })).foregroundStyle(orange)
+            Text(String(art.map { Self.stems.contains($0) || $0.isWhitespace ? $0 : " " })).foregroundStyle(green)
+        }
+        .textCase(nil)
+        .font(mono(max(1, fontSize), .medium))
+        .fixedSize()
     }
 }
 

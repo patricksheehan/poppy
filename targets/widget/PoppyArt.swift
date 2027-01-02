@@ -1,4 +1,4 @@
-/// Poppies like those in the app's icon, drawn for each size of the widget. The app has its own (src/Poppies.tsx).
+/// Poppies like those in the app's icon, drawn for each size of the widget. The app has its own (src/poppyArt.ts).
 enum PoppyArt {
     static let small = #"""
                 .@@.@.   0
