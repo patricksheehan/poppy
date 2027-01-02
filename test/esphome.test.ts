@@ -39,9 +39,10 @@ int main(int argc, char **argv) {
   const poppy::LedOrder order(argv[2], argv[3]);
   const long long loaded = atoll(argv[4]);
   std::vector<poppy::Stop> stops = {{"Beach", 1, {}, loaded, !loaded}, {"Ballpark", 2, {}, loaded, !loaded}};
-  for (int i = 5; i + 2 < argc; i += 3) stops[atoi(argv[i])].departures.push_back({now + atoll(argv[i + 1]), atoi(argv[i + 2]) != 0});
+  const std::vector<std::string> pictures = {argv[5], argv[6]};
+  for (int i = 7; i + 2 < argc; i += 3) stops[atoi(argv[i])].departures.push_back({now + atoll(argv[i + 1]), atoi(argv[i + 2]) != 0});
   std::vector<uint32_t> leds(6 * 256);
-  poppy::draw_small_sign([&](int x, int y, uint32_t c) { leds.at(order.index(x, y)) = c; }, stops, now, true);
+  poppy::draw_small_sign([&](int x, int y, uint32_t c) { leds.at(order.index(x, y)) = c; }, stops, now, true, pictures);
   for (int y = 0; y < 32; y++) {
     for (int x = 0; x < 48; x++) { const uint32_t c = leds.at(order.index(x, y)); printf("%c", c == 0 ? '.' : c == 1 ? 'a' : c == 2 ? 'b' : '#'); }
     printf("\\n");
@@ -103,8 +104,8 @@ test('the ESPHome sign has the current font and flower', () => {
   assert.equal(readFileSync(join(SIGN, 'poppy_art.h'), 'utf8'), artHeader());
 });
 
-function small(rows: Row[], { now = NOW, loaded = NOW, first = 'top_left', runs = 'across' } = {}) {
-  const args = [now, first, runs, loaded, ...rows.map(([s, t, live]) => [s, t, Number(live)])].flat().map(String);
+function small(rows: Row[], { now = NOW, loaded = NOW, first = 'top_left', runs = 'across', pictures = ['', ''] } = {}) {
+  const args = [now, first, runs, loaded, ...pictures, ...rows.map(([s, t, live]) => [s, t, Number(live)])].flat().map(String);
   const lines = execFileSync(join(folder, 'small'), args, { encoding: 'utf8' }).trim().split('\n');
   return { picture: lines.slice(0, 32), corners: lines[32].trim().split(' ').map(Number) };
 }
@@ -131,6 +132,32 @@ test('the small ESPHome sign fits the widest times', () => {
   row(8, [['24', 14, 'a'], ['38', 31, 'a'], ['46', 48, 'a']]);
   row(16, [['Ballpark', textColumns('Ballpark').length, 'b']]);
   row(24, [['2', 14, 'b'], ['9', 31, 'b'], ['17', 48, '#']]); // not live, so dim
+});
+
+test('the small ESPHome sign shows pictures with two times', () => {
+  const pictures = ['wave', 'baseball'];
+  const rows: Row[] = [[0, 28 * 60, true], [0, 40 * 60, false], [0, 50 * 60, true], [1, 120, true], [1, 540, true]];
+  const { picture } = small(rows, { pictures });
+  const part = (top: number, height: number, from: number, to: number) => picture.slice(top, top + height).map((row) => row.slice(from, to));
+  const lit = (area: string[]) => new Set(area.join('').replaceAll('.', ''));
+  // The picture, the first time and the second, with empty columns between them.
+  for (const top of [0, 16]) {
+    assert.deepEqual(lit(part(top, 16, 0, 13)), new Set('#'));
+    for (const [from, to] of [[13, 17], [32, 37]]) assert.deepEqual(lit(part(top, 16, from, to)), new Set());
+  }
+  assert.deepEqual(lit(part(0, 16, 17, 32)), new Set('a'));
+  assert.deepEqual(part(8, 7, 37, 48), dots('40', '#')); // not live, so dim
+  assert.deepEqual(lit(part(16, 16, 17, 32)), new Set('b'));
+  assert.deepEqual(part(24, 7, 43, 48), dots('9', 'b'));
+  assert.equal(part(17, 14, 25, 32).join('\n'), [
+    '.bbbbb.', 'bbbbbbb', 'bb...bb', '.....bb', '.....bb', '.....bb', '....bb.',
+    '...bb..', '..bb...', '.bb....', '.bb....', 'bb.....', 'bbbbbbb', 'bbbbbbb',
+  ].join('\n'));
+
+  // One direction can keep its name, and so does one with an unknown picture.
+  const mixed = small(rows, { pictures: ['wave', 'boat'] }).picture;
+  assert.deepEqual(mixed.slice(0, 16), picture.slice(0, 16));
+  assert.deepEqual(mixed.slice(16), small(rows).picture.slice(16));
 });
 
 test('the small ESPHome sign shows each message in full', () => {

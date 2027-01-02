@@ -138,6 +138,8 @@ It shows the top left quarter of the sign. An indoor panel can be powered by the
 4. Power the board by USB-C.
 5. Set `test` to `"true"` in the file to see how the LEDs in your panels are connected, then set `first_led` and `led_runs` to match. The blue dots count the panels.
 
+To show pictures instead of names, set `top_picture` and `bottom_picture` to `wave` or `baseball`. Each direction then has two times, with the next one 5.5 in tall.
+
 All LEDs at full white would need over 90 A. The sign lights few of them, and dims itself to stay under `max_milliamps`. **Do not connect other software to the panels without such a limit.**
 
 ## Deployment

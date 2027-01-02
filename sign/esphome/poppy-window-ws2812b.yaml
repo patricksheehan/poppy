@@ -7,6 +7,10 @@ substitutions:
   bottom_stop: "15200"
   bottom_label: Ballpark
   bottom_color: "0xffa000"
+  # wave or baseball, to show a picture instead of the label, and two times with the first one large.
+  # With "", the label and three times show.
+  top_picture: ""
+  bottom_picture: ""
   # Where each panel's first LED is, seen from the front, and whether its rows or its columns
   # are connected first: top_left, top_right, bottom_left or bottom_right, and across or down.
   # To find out, set test to "true". The first LED is white and the 15 after it are green.
@@ -48,7 +52,8 @@ light:
             const poppy::LedOrder order("${first_led}", "${led_runs}");
             const uint8_t level = id(brightness) * 2.55f;
             poppy::draw_small_sign([&](int x, int y, uint32_t color) { it[order.index(x, y)] = Color(color) * level; },
-                                   poppy::stops, now.is_valid() ? now.timestamp : 0, ${show_address});
+                                   poppy::stops, now.is_valid() ? now.timestamp : 0, ${show_address},
+                                   {"${top_picture}", "${bottom_picture}"});
 
 esphome:
   on_boot:
