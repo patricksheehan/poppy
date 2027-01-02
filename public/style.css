@@ -5,6 +5,9 @@ html { background: #0C3540; }
 html::before { content: ""; position: fixed; z-index: -1; inset: -120px 0; background: linear-gradient(#214651 120px, #0C3540 calc(100% - 120px)); pointer-events: none; }
 body { --side: max(20px, calc(50% - 320px)); margin: 0; padding-bottom: 20px; color: #C3C6F7; font: 15px/1.6 RobotoMono, monospace; overflow-wrap: break-word; -webkit-text-size-adjust: 100%; }
 body > * { margin-left: var(--side); margin-right: var(--side); }
+/* As in index.html. */
+#safari-top { display: none; position: fixed; z-index: 2; top: 0; left: 0; right: 0; height: 8px; margin: 0; background-color: #214651; }
+@supports (-webkit-touch-callout: none) { #safari-top { display: block; } }
 h1, h2, a { color: #FA8205; }
 h1, h2, .button, .link { text-transform: lowercase; }
 h1, h2 { font-weight: normal; }
