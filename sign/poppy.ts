@@ -1,4 +1,4 @@
-// A poppy from the app's icon. Digits are shades, and dots are off.
+// A poppy from the app's first, painted icon. Digits are shades, and dots are off.
 export const POPPY_SHADES = [0xff9a00, 0xff8000, 0xf06400, 0xd84800];
 export const POPPY = [
   '.................................',
