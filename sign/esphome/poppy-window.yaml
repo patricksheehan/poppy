@@ -11,6 +11,10 @@ substitutions:
   panel_rows: "2"
   panel_cols: "2"
   panel_layout: TOP_RIGHT_DOWN
+  # Indoor panels have a 1/16 scan rate. For outdoor ones with 1/8, use SCAN_1_8_32PX_FULL, or
+  # SCAN_1_8_32PX_HIGH if the picture is then in scrambled strips.
+  scan_wiring: STANDARD_TWO_SCAN
+  shift_driver: GENERIC # or the panel's driver chip, such as FM6126A, if it stays dark or shows garbage
 
 packages:
   common: !include common.yaml
@@ -41,6 +45,8 @@ display:
     layout_rows: ${panel_rows}
     layout_cols: ${panel_cols}
     layout: ${panel_layout}
+    scan_wiring: ${scan_wiring}
+    shift_driver: ${shift_driver}
     auto_clear_enabled: false # only pixels that change are drawn, so nothing blinks
     min_refresh_rate: 100
     update_interval: never # the interval above does it

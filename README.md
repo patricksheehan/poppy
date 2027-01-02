@@ -114,9 +114,17 @@ In Home Assistant, the sign has a switch and its day and night brightness. After
 
 Chain the panels as above, starting from the board. Power the board by USB-C and the panels from the 5V supply, and do not connect the supply to the board's 5V terminal.
 
-The board can plug straight into the first panel's input, but then it sticks out past the edge. To keep it inside a frame, connect it with one of the panels' ribbon cables instead. Leave its address E jumper open, which is for 64x64 panels. If a panel stays dark or shows garbage, it may have another driver chip: try `shift_driver: FM6126A` under `display`.
+The board can plug straight into the first panel's input, but then it sticks out past the edge. To keep it inside a frame, connect it with one of the panels' ribbon cables instead. Leave its address E jumper open, which is for 64x64 panels.
 
-To try one panel first, powered by the board, see `panel_rows` in the file.
+Indoor panels are hard to read in daylight. Outdoor ones are made for it: look for P4, 256x128 mm, 64x32, HUB75 and a 1/8 scan rate, and set `scan_wiring` in the file. If a panel stays dark or shows garbage, it may have another driver chip: try `FM6126A` as `shift_driver`.
+
+To try one panel first, run:
+
+```sh
+esphome -s panel_rows 1 -s panel_cols 1 -s panel_layout HORIZONTAL run sign/esphome/my-window.yaml
+```
+
+It shows the top left quarter of the sign. An indoor panel can be powered by the board for this. Give an outdoor one its own 5V supply, because it can draw more.
 
 #### WS2812B panels
 
