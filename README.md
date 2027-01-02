@@ -8,7 +8,7 @@ Poppy is the transit app for locals.
 It comes in two forms that share the same code: a phone app, and an LED sign for your window.
 
 <p>
-  <img src="docs/app.png" height="480" alt="App showing the nearest light rail, subway, train and bus stops with minutes to each departure (demo data)"/>
+  <img src="docs/app.png" height="480" alt="App showing the nearest light rail, subway, train and bus stops with minutes to each departure"/>
   <img src="docs/sign.png" height="200" alt="LED sign showing minutes to the next trains in both directions (sample data)"/>
 </p>
 
@@ -192,6 +192,16 @@ With an `API_KEY_511`, the server gets 511's live times for the whole Bay Area e
 
 `.github/workflows/server.yml` makes the timetables again each day and publishes the server. When 511 fails, or an agency has just changed its timetable, or without that key, the server asks Transitland for times.
 
+### Screenshots
+
+`store/` has the screenshots to upload to App Store Connect, in the two iPhone sizes it asks for. To take them again, run "Screenshots" from the Actions tab. It builds the app, opens it near 16th and Mission in simulators, adds the widget to the Home Screen, and opens a pull request with the new images, including the one at the top of this page. On a branch other than `main`, it commits them to that branch instead.
+
+They show real departures, so run it on a weekday during the day. It uses a few of the server's monthly requests.
+
+To set up, allow GitHub Actions to create pull requests under Settings > Actions > General. It uses the `STATIONS_DEPLOY_KEY` from Protecting `main`, so that the checks run on its pull request.
+
+`store/shots/` drives the simulators. It adds the widget by tapping through iOS's own screens, so a new iOS version can break it. If a run fails, its `debug` files show the screen at each step.
+
 ### Monitoring
 
 `.github/workflows/live.yml` checks four times a day that the server gives upcoming departures and that the website loads. On the 1st of each month it also sends a fresh build to TestFlight, where builds expire after 90 days. In a fork, change the addresses in it.
@@ -207,6 +217,7 @@ When the live check, the quota check, the station list, the daily server update 
 - `public/`: website pages. `index.html` is the page the app loads into. `privacy.html` is the privacy policy, which the app links to. Update it when the app's use of data changes. `terms.html` has the terms of use and data credits. `style.css` styles these pages to match the app, so change the two together. `icon.png` is a small copy of `assets/icon.png` for these pages. `support.html` says how to get help; the app links to it, and it is the Support URL for the App Store.
 - `targets/widget/`: the iOS widget. `npx expo prebuild` adds it to the Xcode project.
 - `sign/`: the LED sign.
+- `store/`: the App Store screenshots, and what takes them.
 - `scripts/`: makes the station list and the server's timetables.
 - `worker/`: the server that holds the Transitland key. `index.ts` takes requests, `cache.ts` answers them, `budget.ts` keeps to the limits, and `liveTimes.ts` has 511's live times and timetables.
 - `legacy-ios/`: the original SwiftUI app and its Home Screen widget, only for reference. Its BART timetable has expired, so it shows no departures.

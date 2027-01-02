@@ -1,0 +1,98 @@
+# Takes the App Store screenshots in store/, and the README's, of the real app and widget in
+# iPhone simulators. Only runs by hand, from the Actions tab. On main it opens a pull request
+# with them, and on another branch it commits them there.
+name: Screenshots
+on:
+  workflow_dispatch:
+  push: # TEMPORARY, to test this before it is on main
+    branches: [claude/sweet-dijkstra-jr35no]
+    paths: [.github/workflows/screenshots.yml, 'store/shots/**']
+
+permissions:
+  contents: read
+
+concurrency: { group: 'screenshots-${{ github.ref }}', cancel-in-progress: true }
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx expo prebuild --platform ios
+      - run: |
+          set -o pipefail
+          xcodebuild -workspace ios/Poppy.xcworkspace -scheme Poppy -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGN_IDENTITY=- > build.log 2>&1 \
+            || { grep -E 'error:|error ' build.log | head -30; tail -40 build.log; exit 1; }
+      # As one file, because artifacts lose which files can run.
+      - run: tar czf app.tgz -C build/Build/Products/Release-iphonesimulator Poppy.app
+      - uses: actions/upload-artifact@v4
+        with: { name: app, path: app.tgz, retention-days: 1 }
+
+  shoot:
+    needs: build
+    runs-on: xcode-27
+    timeout-minutes: 40
+    strategy:
+      matrix:
+        # The sizes that App Store Connect asks for.
+        include:
+          - { size: iphone-6.3in, device: iPhone 17 Pro }
+          - { size: iphone-6.9in, device: iPhone 17 Pro Max }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: app }
+      - run: tar xzf app.tgz
+      - run: brew install xcodegen
+      - run: sudo systemsetup -settimezone America/Los_Angeles || true
+      - run: bash store/shots/run.sh Poppy.app '${{ matrix.device }}' "$PWD/shots/${{ matrix.size }}"
+      - uses: actions/upload-artifact@v4
+        with: { name: 'shots-${{ matrix.size }}', path: shots, retention-days: 7 }
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: 'debug-${{ matrix.size }}', path: /tmp/shots-debug, retention-days: 7 }
+
+  save:
+    needs: shoot
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # A push with this key starts the checks that main requires, but one as GitHub Actions
+      # does not. See the README.
+      - uses: actions/checkout@v4
+        with: { ssh-key: '${{ secrets.STATIONS_DEPLOY_KEY }}' }
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'shots-*', merge-multiple: true, path: shots }
+      - run: sudo apt-get install -y --no-install-recommends imagemagick > /dev/null
+      - run: |
+          # The App Store takes no transparency.
+          (cd shots && find . -name '*.png') | while read -r file; do
+            mkdir -p "store/$(dirname "$file")"
+            convert "shots/$file" -alpha off -depth 8 -define png:color-type=2 "store/$file"
+          done
+          convert store/iphone-6.3in/1-app-all.png -resize 804x docs/app.png
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add store docs/app.png
+          git commit -m 'Update the screenshots'
+          if [ "$GITHUB_REF_NAME" != main ]; then
+            git pull --rebase origin "$GITHUB_REF_NAME"
+            git push origin "HEAD:$GITHUB_REF_NAME"
+            exit 0
+          fi
+          git push --force origin HEAD:refs/heads/screenshots
+          if [ -z "$(gh pr list --head screenshots --state open --json number --jq '.[].number')" ]; then
+            gh pr create --base main --head screenshots --title 'Update the screenshots' \
+              --body "New screenshots of the app and the widget, from [this run](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). Check them before merging, then upload the ones in \`store/\` to App Store Connect."
+          fi
