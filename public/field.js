@@ -24,7 +24,13 @@
   canvas.ariaHidden = 'true';
   // In front of the page's gradient, which has the same z-index.
   canvas.style.cssText = 'position: fixed; top: 0; left: 0; z-index: -1; margin: 0; pointer-events: none';
-  document.body.prepend(canvas);
+  // A panel behind the text, which blurs and slightly shades the field. It starts below the bar, which has its own blur.
+  const panel = document.createElement('div');
+  panel.style.cssText = `position: fixed; top: 64px; bottom: 0; left: 50%; width: ${COLUMN + 40}px; z-index: -1;
+    margin: 0 0 0 ${-(COLUMN + 40) / 2}px; pointer-events: none; border-radius: 14px 14px 0 0;
+    background: #002B362E; box-shadow: 0 2px 10px #00141AB3;
+    -webkit-backdrop-filter: blur(2.5px); backdrop-filter: blur(2.5px)`;
+  document.body.prepend(canvas, panel);
   const ctx = canvas.getContext('2d');
   let width, height, cell, cols, rows, plants;
 
@@ -70,7 +76,7 @@
       petals[i] = petal ? 1 : 0;
     };
     for (const { x, tall, bloom, lean, bend, phase } of plants) {
-      const wind = Math.sin(seconds * 0.9 - x * 0.05) + 0.45 * Math.sin(seconds * 1.7 - x * 0.09 + phase);
+      const wind = Math.sin(seconds * 0.45 - x * 0.05) + 0.45 * Math.sin(seconds * 0.85 - x * 0.09 + phase);
       const stem = (row) => {
         const up = row / rows;
         return Math.round(x + lean * up + bend * Math.sin(up * 7 + phase) + wind * 5 * up ** 1.5);
@@ -110,7 +116,7 @@
 
   function start() {
     cancelAnimationFrame(request);
-    canvas.hidden = !wide.matches;
+    canvas.hidden = panel.hidden = !wide.matches;
     if (!wide.matches) return;
     plant();
     draw(last / 1000);
