@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover" />
-    <!-- Safari on iPhone colors its top and bottom bars from this and the page background. Keep them the same as `backgroundTop` and `backgroundBottom` in src/theme.ts. -->
+    <!-- Safari on iPhone colors the top of the screen from this before iOS 26, and since then from #safari-top. It colors the bottom from the page background. Keep them the same as `backgroundTop` and `backgroundBottom` in src/theme.ts. -->
     <meta name="theme-color" content="#214651" />
     <title>%WEB_TITLE%</title>
     <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
@@ -25,6 +25,22 @@
         background: linear-gradient(#214651 120px, #0C3540 calc(100% - 120px));
         pointer-events: none;
       }
+      /* Since iOS 26, Safari gives the area around the clock the color of a fixed element at the top edge. It needs a plain color there, not a gradient. As tall as the space above the buttons, and what scrolls up ends at it, as in the app. */
+      #safari-top {
+        display: none;
+        position: fixed;
+        z-index: 2;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 8px;
+        background-color: #214651;
+      }
+      @supports (-webkit-touch-callout: none) {
+        #safari-top {
+          display: block;
+        }
+      }
       /* Keeps room for a scrollbar, so that nothing moves sideways when the info makes the page long enough for one. */
       html {
         scrollbar-gutter: stable;
@@ -38,6 +54,7 @@
   </head>
 
   <body>
+    <div id="safari-top"></div>
     <!-- Use static rendering with Expo Router to support running without JavaScript. -->
     <noscript> You need to enable JavaScript to run this app. </noscript>
     <!-- The root element for your Expo app. -->
