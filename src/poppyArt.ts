@@ -6,7 +6,13 @@ interface Plant {
   stem: number[]; // its columns from the bloom down, when the art is at its shortest
 }
 
-const PLANTS: Plant[] = [
+export interface Size {
+  minRows: number;
+  tallest: number; // the most lines of a bloom
+  plants: Plant[];
+}
+
+export const GROWN: Size = { minRows: 13, tallest: 4, plants: [
   { top: 0, left: 10, bloom: ['0'], stem: [10, 10, 9, 9, 9, 8, 8, 7, 7, 7, 6, 7] },
   { top: 0, left: 13, bloom: ['.@@. .@.', '@@@@.@@@', "'@@%:%@'", "  '@@@'"], stem: [17, 16, 15, 14, 14, 13, 12, 11, 10] },
   { top: 0, left: 25, bloom: ['0', '0'], stem: [25, 25, 24, 24, 24, 23, 23, 22, 21, 21, 20] },
@@ -15,18 +21,28 @@ const PLANTS: Plant[] = [
   { top: 5, left: 21, bloom: ['.@.@.', '@@@@@', "'@@@'"], stem: [22, 21, 18, 16, 16] },
   { top: 6, left: 0, bloom: ['.@', '@@@', "'@'"], stem: [1, 3, 5, 6] },
   { top: 6, left: 34, bloom: ['0'], stem: [34, 32, 31, 29, 28, 26] },
-];
+] };
+
+/** The same plants when young, from the same roots and in the same order. */
+export const YOUNG: Size = { minRows: 7, tallest: 3, plants: [
+  { top: 0, left: 10, bloom: ['0'], stem: [10, 9, 9, 8, 8, 7] },
+  { top: 0, left: 12, bloom: ['.@.@.', '@@@@@', "'@@@'"], stem: [14, 13, 12, 10] },
+  { top: 0, left: 23, bloom: ['0'], stem: [23, 23, 22, 22, 21, 20] },
+  { top: 1, left: 5, bloom: ['.@@.', "'@@'"], stem: [8, 10, 12, 14] },
+  { top: 0, left: 25, bloom: [' .@@.', "'@@@@.", "  '@@'"], stem: [27, 25, 23, 21] },
+  { top: 3, left: 18, bloom: ['.@@.', "'@@'"], stem: [18, 16] },
+  { top: 1, left: 0, bloom: ['.@', '@@@', "'@'"], stem: [2, 4, 6] },
+  { top: 2, left: 34, bloom: ['0'], stem: [32, 30, 28, 26] },
+] };
 
 export const COLUMNS = 35;
-export const MIN_ROWS = 13;
-const TALLEST_BLOOM = 4;
 
-/** Poppies that fill `rows` lines. With more of them the stems are longer, and the blooms further apart. */
-export function drawPoppies(rows: number): string {
+/** Poppies that fill `rows` lines, at least `minRows`. With more of them the stems are longer, and the blooms further apart. */
+export function drawPoppies({ minRows, tallest, plants }: Size, rows: number): string {
   const grid = Array.from({ length: rows }, () => new Array<string>(COLUMNS).fill(' '));
-  const stretch = (rows - TALLEST_BLOOM) / (MIN_ROWS - TALLEST_BLOOM);
+  const stretch = (rows - tallest) / (minRows - tallest);
   const topOf = (plant: Plant) => Math.round(plant.top * stretch);
-  for (const plant of PLANTS) {
+  for (const plant of plants) {
     const start = topOf(plant) + plant.bloom.length;
     const columnAt = (row: number) => {
       const at = ((row - start) / (rows - 1 - start)) * (plant.stem.length - 1);
@@ -42,7 +58,7 @@ export function drawPoppies(rows: number): string {
     }
   }
   // After all the stems, which go behind them.
-  for (const plant of PLANTS) {
+  for (const plant of plants) {
     plant.bloom.forEach((line, i) =>
       [...line].forEach((char, j) => {
         if (char !== ' ') grid[topOf(plant) + i][plant.left + j] = char;
