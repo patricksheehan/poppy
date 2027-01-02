@@ -24,7 +24,7 @@ Transitland covers agencies worldwide, so this is not limited to the Bay Area.
 
 Tap a kind of transit at the top to see only its nearest stops, and tap it again to see every kind. You can also swipe left or right to go through them. To hide a kind you never use, or to add ferries, which are off at first, tap the info icon at the bottom.
 
-It shows only live times. To see the timetable instead, tap the info icon and switch on "Scheduled times only". Those times are red and underlined. Golden Gate, Treasure Island and Angel Island ferries have no live times, so theirs show without the switch too.
+It shows only live times. To see the timetable instead, tap the info icon and switch on "Scheduled times". Those times are red and underlined. Golden Gate, Treasure Island and Angel Island ferries have no live times, so theirs show without the switch too.
 
 If you do not share your location, you can enter an address instead. To change it later, tap the info icon at the bottom. [Photon](https://photon.komoot.io), a free public service, looks it up.
 
@@ -137,6 +137,8 @@ It shows the top left quarter of the sign. An indoor panel can be powered by the
 3. Use one supply for each row, and connect it to the separate power wires of all three panels. Panels also pass 5V along with the data, so cut that wire between the two rows. Connect the grounds of everything.
 4. Power the board by USB-C.
 5. Set `test` to `"true"` in the file to see how the LEDs in your panels are connected, then set `first_led` and `led_runs` to match. The blue dots count the panels.
+
+To show pictures instead of names, set `top_picture` and `bottom_picture` to `wave` or `baseball`. Each direction then has two times, with the next one 5.5 in tall.
 
 All LEDs at full white would need over 90 A. The sign lights few of them, and dims itself to stay under `max_milliamps`. **Do not connect other software to the panels without such a limit.**
 

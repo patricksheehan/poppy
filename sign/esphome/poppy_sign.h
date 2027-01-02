@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 #include "poppy_art.h"
+#include "poppy_pictures.h"
 
 namespace poppy {
 
@@ -140,9 +141,29 @@ constexpr int PANEL = 16;
 constexpr int SMALL_WIDTH = 3 * PANEL;
 constexpr int SMALL_HEIGHT = 2 * PANEL;
 
-/** Everything the small sign shows at a moment. */
+/** Draws a number in the large digits, and ends left of `right`. */
+template<typename Set> void draw_digits(Set &&set, const std::string &number, int right, int top, uint32_t color) {
+  int x = right;
+  for (size_t i = number.size(); i-- > 0; x--) {
+    const int digit = number[i] - '0';
+    const int width = digit == 1 ? DIGIT_WIDTH - 2 : DIGIT_WIDTH;
+    x -= width;
+    for (int dy = 0; dy < DIGIT_HEIGHT; dy++) {
+      const char *row = DIGITS[dy] + (digit + 1) * DIGIT_WIDTH - width;
+      for (int dx = 0; dx < width; dx++) {
+        if (row[dx] != '.') set(x + dx, top + dy, color);
+      }
+    }
+  }
+}
+
+/**
+ * Everything the small sign shows at a moment. A stop with one of the `pictures` has that instead of its name,
+ * and its next two departures, with the first one large.
+ */
 template<typename Set>
-void draw_small_sign(Set &&set_any, const std::vector<Stop> &stops, int64_t now, bool show_address) {
+void draw_small_sign(Set &&set_any, const std::vector<Stop> &stops, int64_t now, bool show_address,
+                     const std::vector<std::string> &pictures = {}) {
   const auto set = [&](int x, int y, uint32_t color) {
     if (x < SMALL_WIDTH && y < SMALL_HEIGHT) set_any(x, y, color);
   };
@@ -166,6 +187,19 @@ void draw_small_sign(Set &&set_any, const std::vector<Stop> &stops, int64_t now,
   if (soon.empty()) return message("No", "times");
   for (size_t i = 0; i < stops.size() && i < 2; i++) {
     const int top = i * PANEL;
+    if (const char *const *picture = i < pictures.size() ? find_picture(pictures[i]) : nullptr) {
+      for (int dot = 0; dot < PICTURE_SIZE * PICTURE_SIZE; dot++) {
+        const int x = dot % PICTURE_SIZE, y = dot / PICTURE_SIZE;
+        if (const uint32_t color = picture_color(picture[y][x])) set(x, top + 1 + y, color);
+      }
+      for (size_t j = 0; j < soon[i].size() && j < 2; j++) {
+        const std::string text = std::to_string((soon[i][j].time - now) / 60);
+        const uint32_t color = soon[i][j].live ? stops[i].color : DIM;
+        if (j == 0) draw_digits(set, text, 32, top + 1, color);
+        else draw_text(set, text, SMALL_WIDTH - text_width(text), top + 8, color);
+      }
+      continue;
+    }
     draw_text(set, stops[i].label, 0, top, stops[i].color);
     for (size_t j = 0; j < soon[i].size() && j < 3; j++) {
       const std::string text = std::to_string((soon[i][j].time - now) / 60);

@@ -6,8 +6,8 @@ What to buy for the two ESPHome signs, which are about 20 in wide. The [README](
 |---|---|---|
 | Dots | 48x32 | 128x64 |
 | Size with a slim frame | 19.5 x 13.2 in | 21 x 10.8 in |
-| Names | about 8 letters, 2.8 in tall | longer, 1.1 in tall |
-| Times | 2.8 in tall | 3.3 in tall |
+| Names | about 8 letters, 2.8 in tall, or pictures | longer, 1.1 in tall |
+| Times | 2.8 in tall, or 5.5 in with pictures | 3.3 in tall |
 | Total with the frame | ~$315 | ~$160 to $350 |
 | File | `esphome/poppy-window-ws2812b.yaml` | `esphome/poppy-window.yaml` |
 
