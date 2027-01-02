@@ -217,7 +217,7 @@ When the live check, the quota check, the station list, the daily server update 
 - `public/`: website pages. `index.html` is the page the app loads into. `privacy.html` is the privacy policy, which the app links to. Update it when the app's use of data changes. `terms.html` has the terms of use and data credits. `style.css` styles these pages to match the app, so change the two together. `icon.png` is a small copy of `assets/icon.png` for these pages. `support.html` says how to get help; the app links to it, and it is the Support URL for the App Store.
 - `targets/widget/`: the iOS widget. `npx expo prebuild` adds it to the Xcode project.
 - `sign/`: the LED sign.
-- `store/`: the App Store screenshots, and what takes them.
+- `store/`: the App Store screenshots, and what takes them. `header.png` is a banner for the product page, made from the poppies in `src/Poppies.tsx` and the widget.
 - `scripts/`: makes the station list and the server's timetables.
 - `worker/`: the server that holds the Transitland key. `index.ts` takes requests, `cache.ts` answers them, `budget.ts` keeps to the limits, and `liveTimes.ts` has 511's live times and timetables.
 - `legacy-ios/`: the original SwiftUI app and its Home Screen widget, only for reference. Its BART timetable has expired, so it shows no departures.
