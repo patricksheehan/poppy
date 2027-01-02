@@ -8,8 +8,9 @@ cd "$(dirname "$app")"
 app=$PWD/$(basename "$app")
 cd "$(git rev-parse --show-toplevel)/store/shots"
 
+# The newest iOS that runs on this iPhone. Some are only for newer ones.
 runtime=$(xcrun simctl list runtimes available -j |
-  jq -r '[.runtimes[] | select(.platform == "iOS")] | max_by(.version | split(".") | map(tonumber)) | .identifier')
+  jq -r --arg device "$device" '[.runtimes[] | select(.platform == "iOS" and any(.supportedDeviceTypes[]; .name == $device))] | max_by(.version | split(".") | map(tonumber)) | .identifier')
 id=$(xcrun simctl create Shots "$device" "$runtime")
 xcrun simctl bootstatus "$id" -b
 xcrun simctl install "$id" "$app"
