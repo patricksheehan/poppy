@@ -3,9 +3,6 @@ export type Mode = 'lightRail' | 'subway' | 'train' | 'bus' | 'ferry';
 /** In the order they are shown. */
 export const MODES: Mode[] = ['lightRail', 'subway', 'train', 'bus', 'ferry'];
 
-/** Those that show until someone chooses otherwise. Ferries have to be switched on. */
-export const USUAL_MODES: Mode[] = MODES.filter((mode) => mode !== 'ferry');
-
 export interface Departure {
   mode: Mode;
   /** Short line name, e.g. "14" or "N". Empty when the agency has none. */

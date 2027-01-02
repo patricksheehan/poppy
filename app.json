@@ -49,7 +49,7 @@
       ],
       "@bacons/apple-targets"
     ],
-    "description": "Next light rail, subway, train and bus departures near you",
+    "description": "Next light rail, subway, train, bus and ferry departures near you",
     "extra": {
       "eas": {
         "projectId": "8a7bc689-306a-4053-a1ee-1c668ebfd00f"

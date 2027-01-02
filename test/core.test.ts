@@ -189,14 +189,14 @@ test('nearby: one mode failing leaves the others, and stops are remembered', asy
   };
   const load = createNearbyLoader({ apiKey: 'key' });
   const results = await load(AWAY);
-  assert.deepEqual(results.map((r) => r.mode), ['lightRail', 'subway', 'train', 'bus']); // as shown
+  assert.deepEqual(results.map((r) => r.mode), ['lightRail', 'subway', 'train', 'bus', 'ferry']); // as shown
   const [lightRail, subway, , bus] = results;
   assert.equal(bus.departures.length, 1);
   assert.match(lightRail.error!, /500/);
   assert.equal(subway.departures[0].mode, 'subway');
-  assert.equal(searches, 5); // a second, wider one for trains
+  assert.equal(searches, 6); // a second, wider one for trains
   await load(AWAY);
-  assert.equal(searches, 8); // only the modes without stops search again
+  assert.equal(searches, 9); // only the modes without stops search again
 });
 
 test('nearby: a stop without departures is shown, and no other is asked for instead', async () => {
@@ -451,23 +451,23 @@ test('choice: selecting toggles, and one mode always stays', () => {
   assert.deepEqual(toggleSelected(bus, 'bus'), all);
   assert.deepEqual(toggleHidden(bus, 'bus'), { hidden: ['bus'] }); // no longer selected
   assert.deepEqual(toggleHidden(bus, 'train'), { selected: 'bus', hidden: ['train'] });
-  assert.deepEqual(availableModes(toggleHidden(all, 'train')), ['lightRail', 'subway', 'bus']);
-  const last = { hidden: ['lightRail', 'subway', 'train'] as Mode[] };
+  assert.deepEqual(availableModes(toggleHidden(all, 'train')), ['lightRail', 'subway', 'bus', 'ferry']);
+  const last = { hidden: ['lightRail', 'subway', 'train', 'ferry'] as Mode[] };
   assert.equal(toggleHidden(last, 'bus'), last);
-  assert.deepEqual(toggleHidden(last, 'train'), { hidden: ['lightRail', 'subway'] });
+  assert.deepEqual(toggleHidden(last, 'train'), { hidden: ['lightRail', 'subway', 'ferry'] });
 });
 
 test('choice: swiping goes around all modes and each one that is not hidden', () => {
   const all = parseChoice('{"hidden":["subway"],"timetable":true}');
   const seen = [];
   let last = all;
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 5; i++) {
     const next = stepSelected(last, 1);
     assert.deepEqual(stepSelected(next, -1), last); // and back
     seen.push(next.selected);
     last = next;
   }
-  assert.deepEqual(seen, ['lightRail', 'train', 'bus', undefined]);
+  assert.deepEqual(seen, ['lightRail', 'train', 'bus', 'ferry', undefined]);
   assert.deepEqual(last, all);
 });
 
@@ -483,24 +483,21 @@ test('choice: scheduled times stay on whatever else changes', () => {
 
 test('choice: bad or contradictory storage is ignored', () => {
   for (const bad of ['', 'x', 'null', '[]', '{"hidden":3}', '{"selected":"boat","hidden":["boat"]}',
-    '{"hidden":["lightRail","subway","train","bus"]}', '{"selected":"ferry"}', '{"ferry":"yes"}']) {
+    '{"hidden":["lightRail","subway","train","bus","ferry"]}']) {
     assert.deepEqual(parseChoice(bad), { hidden: [] }, bad);
   }
   assert.deepEqual(parseChoice('{"selected":"bus","hidden":["bus"]}'), { hidden: ['bus'] });
 });
 
-test('choice: ferries are off until they are switched on', () => {
-  const before = parseChoice('{"hidden":["bus"]}'); // as stored before there were ferries
-  assert.deepEqual(availableModes(before), ['lightRail', 'subway', 'train']);
-  const on = toggleHidden(before, 'ferry');
-  assert.deepEqual(on, { hidden: ['bus'], ferry: true });
-  assert.deepEqual(parseChoice(JSON.stringify(on)), on);
-  assert.deepEqual(availableModes(on), ['lightRail', 'subway', 'train', 'ferry']);
-  assert.equal(stepSelected(on, -1).selected, 'ferry');
-  assert.deepEqual(toggleHidden(toggleSelected(on, 'ferry'), 'ferry'), before); // no longer selected
-  const only = parseChoice('{"hidden":["lightRail","subway","train","bus"],"ferry":true}');
-  assert.deepEqual(availableModes(only), ['ferry']);
-  assert.equal(toggleHidden(only, 'ferry'), only); // the last one
+test('choice: ferries are on until they are switched off', () => {
+  assert.ok(availableModes(parseChoice(null)).includes('ferry'));
+  // As stored while they were off until switched on.
+  for (const before of ['{"hidden":["bus"]}', '{"hidden":["bus"],"ferry":true}']) {
+    assert.deepEqual(parseChoice(before), { hidden: ['bus'] });
+    assert.deepEqual(availableModes(parseChoice(before)), ['lightRail', 'subway', 'train', 'ferry']);
+  }
+  const off = toggleHidden(parseChoice(null), 'ferry');
+  assert.deepEqual(parseChoice(JSON.stringify(off)), { hidden: ['ferry'] });
 });
 
 test('age: relative within the hour, then a time, then a date too', () => {

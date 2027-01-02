@@ -1,7 +1,7 @@
 import { distanceMeters } from './geo.ts';
 import { findKnownStops, findStops, type StopGroup } from './stops.ts';
 import { type Access, fetchDeparturesIfKnown, type LeftOut } from './transitland.ts';
-import { USUAL_MODES, type Departure, type LatLon, type Mode } from './types.ts';
+import { MODES, type Departure, type LatLon, type Mode } from './types.ts';
 
 /** One stop. A mode can have several. */
 export interface NearbyMode {
@@ -85,7 +85,7 @@ export function createNearbyLoader(
    */
   return async function load(
     here: LatLon,
-    modes: Mode[] = USUAL_MODES,
+    modes: Mode[] = MODES,
     stopsEach = 1,
   ): Promise<NearbyMode[]> {
     const results = await Promise.all(

@@ -2,7 +2,7 @@
 
 Poppy is the transit app for locals.
 
-- ✔️ It is the quickest way to know when the next light rail, subway, train or bus leaves from the stops nearest you.
+- ✔️ It is the quickest way to know when the next light rail, subway, train, bus or ferry leaves from the stops nearest you.
 - ✖️ It will **not** tell you how to get where you're going.
 
 It comes in two forms that share the same code: a phone app, and an LED sign for your window.
@@ -22,7 +22,7 @@ Unless it has a server to use (see Deployment), the app asks for a free [Transit
 
 Transitland covers agencies worldwide, so this is not limited to the Bay Area.
 
-Tap a kind of transit at the top to see only its nearest stops, and tap it again to see every kind. You can also swipe left or right to go through them. To hide a kind you never use, or to add ferries, which are off at first, tap the info icon at the bottom.
+Tap a kind of transit at the top to see only its nearest stops, and tap it again to see every kind. You can also swipe left or right to go through them. To hide a kind you never use, tap the info icon at the bottom.
 
 It shows only live times. To see the timetable instead, tap the info icon and switch on "Scheduled times". Those times are red and underlined. Golden Gate, Treasure Island and Angel Island ferries have no live times, so theirs show without the switch too.
 
@@ -32,7 +32,7 @@ It opens with the stops and times it showed last, and gets new ones meanwhile. I
 
 It knows the Bay Area's BART, Muni, Caltrain and other rail stations and ferry terminals by itself (see Station list), so those show at once.
 
-With your own key, a refresh uses about 7 requests, or a few more when you have moved. It refreshes when opened and every 2 minutes while on screen. The free plan allows 10,000 a month.
+With your own key, a refresh uses about 8 requests, or a few more when you have moved. It refreshes when opened and every 2 minutes while on screen. The free plan allows 10,000 a month.
 
 **Do not build a key into a published app or website,** because anyone could extract it. To spare people from getting their own, deploy the server in `worker/`, which holds the key and shares recent answers between users. They all share your monthly quota, which the server spreads over the month (see Limits).
 

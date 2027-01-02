@@ -9,7 +9,7 @@ struct PoppyWidget: Widget {
             EntryView(entry: entry)
         }
         .configurationDisplayName("Departures")
-        .description("The next light rail, subway, train and bus near you.")
+        .description("The next light rail, subway, train, bus and ferry near you.")
         .supportedFamilies(Self.families)
     }
 

@@ -1,6 +1,6 @@
 // Checks what visitors ask for, and what the server then asks Transitland.
 import { isEncodedStationId } from '../core/stations.ts';
-import { MODES, USUAL_MODES, type LatLon, type Mode } from '../core/types.ts';
+import { MODES, type LatLon, type Mode } from '../core/types.ts';
 import { isSubwayStation } from './subway.ts';
 
 const MAX_RADIUS_METERS = 25_000; // the widest search in core/stops.ts
@@ -20,8 +20,11 @@ export interface Lookup {
   cacheSeconds: number;
 }
 
+/** For requests without `modes`. Only early versions of the widget make those, and they cannot read ferries. */
+const OLD_WIDGET_MODES: Mode[] = MODES.filter((mode) => mode !== 'ferry');
+
 /**
- * `/nearby?lat=&lon=` is everything the app or widget usually shows, in one small answer.
+ * `/nearby?lat=&lon=` is the nearest stop of every mode but ferries, in one small answer.
  * `&modes=subway,bus` limits it to those, which is faster and costs fewer requests.
  * `&modes=bus&stops=3` gives several stops, which takes a single mode.
  * `&timetable=true` is for showing scheduled times. Without it, some agencies' are left out.
@@ -30,7 +33,7 @@ export function parseNearby(url: URL): Nearby | undefined {
   if (url.pathname !== '/nearby') return undefined;
   const here = { lat: number(url, 'lat'), lon: number(url, 'lon') };
   const wanted = url.searchParams.get('modes')?.split(',');
-  const modes = wanted ? MODES.filter((mode) => wanted.includes(mode)) : USUAL_MODES;
+  const modes = wanted ? MODES.filter((mode) => wanted.includes(mode)) : OLD_WIDGET_MODES;
   const stopsEach = Number(url.searchParams.get('stops') ?? 1);
   const valid =
     isOnEarth(here) &&
