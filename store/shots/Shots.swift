@@ -44,6 +44,7 @@ final class Shots: XCTestCase {
         debug("widget")
         XCTAssert(distance.exists, "The widget has no departures")
         sleep(5)
+        clearNotification()
     }
 
     /// XCTest waits up to a minute, before and after each tap, for the app's animations to end. The blur of
@@ -110,8 +111,27 @@ final class Shots: XCTestCase {
         }
     }
 
+    /// Without any notification over it, such as the ones that iOS sends on a new iPhone.
     private func save(_ name: String) {
-        write(XCUIScreen.main.screenshot().pngRepresentation, "OUT", name + ".png")
+        for _ in 0..<5 {
+            clearNotification()
+            let screenshot = XCUIScreen.main.screenshot()
+            if notification.exists { continue } // it may have come just before
+            return write(screenshot.pngRepresentation, "OUT", name + ".png")
+        }
+        debug("notification")
+        XCTFail("A notification stays over \(name)")
+    }
+
+    private var notification: XCUIElement {
+        home.descendants(matching: .any).matching(identifier: "NotificationShortLookView").firstMatch
+    }
+
+    private func clearNotification() {
+        guard notification.exists else { return }
+        notification.swipeUp()
+        _ = notification.waitForNonExistence(timeout: 10)
+        sleep(1) // for the animation
     }
 
     /// For finding out what went wrong.
