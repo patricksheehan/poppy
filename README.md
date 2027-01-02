@@ -220,7 +220,7 @@ When the live check, the quota check, the station list, the daily server update 
 - `assets/`: the font and icons. `AppIcon.icon` is the iPhone app's icon, in layers that iOS draws as Liquid Glass. Icon Composer, which comes with Xcode, can open it. `icon.png` is the same icon without the glass, for Android and the website, so change the two together.
 - `targets/widget/`: the iOS widget. `npx expo prebuild` adds it to the Xcode project.
 - `sign/`: the LED sign.
-- `store/`: the App Store screenshots, and what takes them. `header.png` is a banner for the product page, made from the poppies in `src/Poppies.tsx` and the widget.
+- `store/`: the App Store screenshots, and what takes them. `header.png` is a banner for the product page, made from the poppies in `src/Poppies.tsx` and the widget. `search.png` is the image for search results, with two of the screenshots in it.
 - `scripts/`: makes the station list and the server's timetables.
 - `worker/`: the server that holds the Transitland key. `index.ts` takes requests, `cache.ts` answers them, `budget.ts` keeps to the limits, and `liveTimes.ts` has 511's live times and timetables.
 - `legacy-ios/`: the original SwiftUI app and its Home Screen widget, only for reference. Its BART timetable has expired, so it shows no departures.
