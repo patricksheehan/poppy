@@ -8,8 +8,13 @@ mkdir -p "$out" "$debug"
 work=$(cd "$work" && pwd) out=$(cd "$out" && pwd) debug=$(cd "$debug" && pwd)
 id=$(cat "$work/simulator")
 
-xcrun simctl install "$id" "$app"
-xcrun simctl privacy "$id" grant location pjsheehan.Poppy
+made=$(find "$app" -type f | sort | tr '\n' '\0' | xargs -0 md5 -q | md5)
+if [[ $(cat "$work/installed" 2> /dev/null) != "$made" ]]; then
+  rm -f "$work/installed"
+  xcrun simctl install "$id" "$app"
+  xcrun simctl privacy "$id" grant location pjsheehan.Poppy
+  echo "$made" > "$work/installed"
+fi
 
 TEST_RUNNER_OUT=$out TEST_RUNNER_DEBUG=$debug \
   xcodebuild test-without-building -project "$work/Shots.xcodeproj" -scheme Shots -destination "id=$id" \

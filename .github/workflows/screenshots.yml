@@ -1,6 +1,6 @@
-# Takes the App Store screenshots in store/, and the README's, of the real app and widget in
-# iPhone simulators. Only runs by hand, from the Actions tab. On main it opens a pull request
-# with them, and on another branch it commits them there.
+# Takes the App Store screenshots in store/, and the README's, of the real app and widget in an iPhone
+# simulator, and draws the other images there. Only runs by hand, from the Actions tab. On main it opens
+# a pull request with them, and on another branch it commits them there.
 # They show what is planned for next Tuesday at the chosen hour, as if it were live: see store/shots/planned.ts.
 name: Screenshots
 on:
@@ -61,12 +61,6 @@ jobs:
     permissions:
       contents: read
       actions: read # to get the app from this run
-    strategy:
-      matrix:
-        # The sizes that App Store Connect asks for.
-        include:
-          - { size: iphone-6.3in, device: iPhone 17 Pro }
-          - { size: iphone-6.9in, device: iPhone 17 Pro Max }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -78,7 +72,7 @@ jobs:
         run: |
           zone=$(bash store/shots/zone.sh "$HOUR" 9)
           echo "ZONE=$zone" >> "$GITHUB_ENV"
-      - run: bash store/shots/boot.sh '${{ matrix.device }}' "$ZONE" shots-work
+      - run: bash store/shots/boot.sh 'iPhone 17 Pro' "$ZONE" shots-work
       - name: Wait for the app
         env:
           GH_TOKEN: ${{ github.token }}
@@ -92,12 +86,15 @@ jobs:
           tar xzf app.tgz
       - env:
           TRANSITLAND_API_KEY: ${{ secrets.TRANSITLAND_API_KEY }}
-        run: bash store/shots/serve.sh "$ZONE" bash store/shots/run.sh Poppy.app shots-work 'shots/${{ matrix.size }}'
+        run: bash store/shots/serve.sh "$ZONE" bash store/shots/run.sh Poppy.app shots-work shots/iphone-6.3in
+      - run: |
+          swiftc -parse-as-library store/shots/images.swift targets/widget/PoppyArt.swift -o shots-work/images
+          shots-work/images shots/iphone-6.3in shots
       - uses: actions/upload-artifact@v4
-        with: { name: 'shots-${{ matrix.size }}', path: shots, retention-days: 7 }
+        with: { name: shots, path: shots, retention-days: 7 }
       - if: failure()
         uses: actions/upload-artifact@v4
-        with: { name: 'debug-${{ matrix.size }}', path: shots-work/debug, retention-days: 7 }
+        with: { name: debug, path: shots-work/debug, retention-days: 7 }
 
   save:
     needs: [build, shoot]
@@ -114,7 +111,7 @@ jobs:
       - uses: actions/checkout@v4
         with: { ssh-key: '${{ secrets.STATIONS_DEPLOY_KEY }}' }
       - uses: actions/download-artifact@v4
-        with: { pattern: 'shots-*', merge-multiple: true, path: shots }
+        with: { name: shots, path: shots }
       - run: sudo apt-get install -y --no-install-recommends imagemagick > /dev/null
       - run: |
           # The App Store takes no transparency.

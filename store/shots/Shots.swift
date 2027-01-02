@@ -28,12 +28,16 @@ final class Shots: XCTestCase {
         XCUIDevice.shared.press(.home); sleep(2)
         XCUIDevice.shared.press(.home); sleep(2)
         home.swipeLeft(); sleep(2) // the page with the most room
-        addLargeWidget()
+        // It is still there when the simulator has been used before.
+        if !home.buttons["Refresh departures"].firstMatch.waitForExistence(timeout: 3) { addLargeWidget() }
         allowLocation()
         app.activate(); sleep(5) // leaving the app reloads the widget
         XCUIDevice.shared.press(.home)
         // Such as "0.3 mi". The first load can fail on a busy machine.
         let distance = home.staticTexts.matching(NSPredicate(format: "label MATCHES '[0-9.]+ mi'")).firstMatch
+        // Times from before would do for this test, but not for the screenshot.
+        let old = home.buttons["Refresh departures"].firstMatch
+        if old.waitForExistence(timeout: 5) { old.tap(); sleep(5) }
         for _ in 0..<8 {
             allowLocation()
             if distance.waitForExistence(timeout: 20) { break }

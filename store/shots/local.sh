@@ -1,7 +1,10 @@
 #!/bin/bash
-# Takes the screenshots on this Mac, into store/: local.sh [hour]
+# Takes the screenshots on this Mac, into store/, and draws the other images there:
+#   local.sh [hour]   at this hour, from 5 to 21, or else 17
+#   local.sh warm     only gets ready, so that the next time is fast
+#   local.sh stop     deletes the simulator, which otherwise stays on for the next time
 # Needs Xcode, xcodegen and CocoaPods, and TRANSITLAND_API_KEY in .env. MADE_UP=1 shows made-up times instead,
-# without a key. SIZES=6.3 takes only that iPhone's. The first run is the slowest, because the rest reuse its build.
+# without a key.
 set -euo pipefail
 shots=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$shots/../.." && pwd)
@@ -10,7 +13,19 @@ app=$work/app/build/Build/Products/Release-iphonesimulator/Poppy.app
 export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer} LANG=en_US.UTF-8 CI=1
 start=$(date +%s)
 say() { echo "$(( $(date +%s) - start ))s: $*"; }
-zone=$(bash "$shots/zone.sh" "${1:-17}" 2)
+hour=${1:-17}
+if [[ $hour == stop ]]; then
+  if [[ -f $work/iphone/simulator ]]; then
+    xcrun simctl delete "$(cat "$work/iphone/simulator")" || true
+    rm "$work/iphone/simulator"
+  fi
+  exit
+fi
+if [[ $hour != warm && -z ${MADE_UP:-} && -z ${TRANSITLAND_API_KEY:-} ]] && ! grep -q '^TRANSITLAND_API_KEY=.' "$root/.env" 2> /dev/null; then
+  echo "Put TRANSITLAND_API_KEY in $root/.env, or set MADE_UP=1" >&2
+  exit 1
+fi
+zone=$(bash "$shots/zone.sh" "${hour/warm/17}" 1)
 
 build() {
   # Everything that the app is made of, and how.
@@ -43,13 +58,15 @@ build() {
   echo "$made" > "$work/made"
 }
 
-clean() {
-  for file in "$work"/iphone-*/simulator; do
-    if [[ -f $file ]]; then xcrun simctl delete "$(cat "$file")" || true; rm "$file"; fi
-  done
+# Compiles <name> from what follows, if that has changed.
+tool() {
+  local name=$1 made
+  shift
+  made=$( (echo "$*"; cat "${@: -1}" "$shots/$name.swift") | md5)
+  if [[ -x $work/$name && $(cat "$work/$name.made" 2> /dev/null) == "$made" ]]; then return; fi
+  xcrun swiftc "$@" -o "$work/$name"
+  echo "$made" > "$work/$name.made"
 }
-clean # those of a run that was stopped
-trap clean EXIT
 
 # Runs these at once, and stops if any fails.
 together() {
@@ -58,35 +75,22 @@ together() {
   (( failed == 0 )) || { echo "Failed. See the logs in $work"; exit 1; }
 }
 
-sizes=(${SIZES:-6.3 6.9})
-device() { case $1 in 6.3) echo 'iPhone 17 Pro' ;; 6.9) echo 'iPhone 17 Pro Max' ;; *) echo "No size $1" >&2; exit 1 ;; esac; }
-
 mkdir -p "$work"
 pids=()
-(build > "$work/build.log" 2>&1; say "Built the app") & pids+=($!)
-for size in "${sizes[@]}"; do
-  (bash "$shots/boot.sh" "$(device "$size")" "$zone" "$work/iphone-${size}in" > "$work/boot-$size.log" 2>&1; say "Booted $size") & pids+=($!)
-done
+(build > "$work/build.log" 2>&1; say 'The app is built') & pids+=($!)
+(bash "$shots/boot.sh" 'iPhone 17 Pro' "$zone" "$work/iphone" > "$work/boot.log" 2>&1; say 'The simulator is on') & pids+=($!)
+(tool opaque "$shots/opaque.swift"
+  tool images -parse-as-library "$shots/images.swift" "$root/targets/widget/PoppyArt.swift") > "$work/tools.log" 2>&1 & pids+=($!)
 together "${pids[@]}"
+if [[ $hour == warm ]]; then say 'Ready'; exit; fi
 
-take() {
-  pids=()
-  for size in "${sizes[@]}"; do
-    (bash "$shots/run.sh" "$app" "$work/iphone-${size}in" \
-      "$work/out/iphone-${size}in" > "$work/run-$size.log" 2>&1; say "Took $size") & pids+=($!)
-  done
-  together "${pids[@]}"
-}
-export -f say device together take
-export shots work app start
 rm -rf "$work/out"
-bash "$shots/serve.sh" "$zone" bash -c 'set -euo pipefail; sizes=("$@"); take' take "${sizes[@]}" > "$work/serve.log" 2>&1 \
-  || { tail -20 "$work/serve.log"; exit 1; }
-for size in "${sizes[@]}"; do
-  mkdir -p "$root/store/iphone-${size}in"
-  for file in "$work/out/iphone-${size}in"/*.png; do
-    # The App Store takes no transparency.
-    swift "$shots/opaque.swift" "$file" "$root/store/iphone-${size}in/$(basename "$file")"
-  done
+bash "$shots/serve.sh" "$zone" bash "$shots/run.sh" "$app" "$work/iphone" "$work/out" > "$work/run.log" 2>&1 \
+  || { tail -20 "$work/run.log"; exit 1; }
+mkdir -p "$root/store/iphone-6.3in"
+for file in "$work/out"/*.png; do
+  "$work/opaque" "$file" "$root/store/iphone-6.3in/$(basename "$file")" # the App Store takes no transparency
 done
-say "Done: see store/"
+"$work/images" "$root/store/iphone-6.3in" "$root/store"
+sips --resampleWidth 804 "$root/store/iphone-6.3in/1-app-all.png" --out "$root/docs/app.png" > /dev/null
+say "Done: see $root/store/"
