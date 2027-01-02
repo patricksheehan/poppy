@@ -24,15 +24,18 @@ export function StopSection({ nearby, now, loading, showIcon, timetable }: StopS
   return (
     <View style={styles.section}>
       <View style={styles.header}>
-        {showIcon && <ModeIcon mode={mode} label={label} />}
-        <View style={styles.headerText}>
-          <Text style={[text, styles.stopName]} accessibilityRole="header">
-            {stop?.name ?? label}
+        {showIcon && <ModeIcon mode={mode} label={label} size={24} />}
+        <Text style={[text, styles.stopName]} numberOfLines={1} accessibilityRole="header">
+          {stop?.name ?? label}
+        </Text>
+        {stop && (
+          <Text
+            style={[text, styles.distance]}
+            accessibilityLabel={`${miles(stop.distanceMeters)} miles away`}
+          >
+            {miles(stop.distanceMeters)} mi
           </Text>
-          {stop && (
-            <Text style={[text, styles.distance]}>{miles(stop.distanceMeters)} miles away</Text>
-          )}
-        </View>
+        )}
       </View>
       {rows.map((row) => (
         <DepartureRow key={row.key} row={row} now={now} />
@@ -77,15 +80,14 @@ function miles(meters: number): string {
 
 const styles = StyleSheet.create({
   section: { gap: 4 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 6 },
-  headerText: { flex: 1 },
-  stopName: { color: colors.orange, fontSize: 20 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  stopName: { flex: 1, color: colors.orange },
   distance: { color: colors.orange, fontSize: 13 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingVertical: 9,
+    paddingVertical: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.divider,
   },
