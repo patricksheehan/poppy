@@ -1,6 +1,7 @@
 // Checks what visitors ask for, and what the server then asks Transitland.
 import { isEncodedStationId } from '../core/stations.ts';
 import { MODES, USUAL_MODES, type LatLon, type Mode } from '../core/types.ts';
+import { isSubwayStation } from './subway.ts';
 
 const MAX_RADIUS_METERS = 25_000; // the widest search in core/stops.ts
 const MAX_STOPS = 6; // the app shows up to 6, and the widget 4
@@ -9,6 +10,8 @@ export interface Nearby {
   here: LatLon;
   modes: Mode[];
   stopsEach: number;
+  /** Only scheduled times will be shown, which some live feeds lack. */
+  timetable: boolean;
 }
 
 export interface Lookup {
@@ -21,6 +24,7 @@ export interface Lookup {
  * `/nearby?lat=&lon=` is everything the app or widget usually shows, in one small answer.
  * `&modes=subway,bus` limits it to those, which is faster and costs fewer requests.
  * `&modes=bus&stops=3` gives several stops, which takes a single mode.
+ * `&timetable=true` is for showing scheduled times. Without it, some agencies' are left out.
  */
 export function parseNearby(url: URL): Nearby | undefined {
   if (url.pathname !== '/nearby') return undefined;
@@ -34,14 +38,15 @@ export function parseNearby(url: URL): Nearby | undefined {
     Number.isInteger(stopsEach) &&
     stopsEach >= 1 &&
     stopsEach <= (modes.length === 1 ? MAX_STOPS : 1);
-  return valid ? { here, modes, stopsEach } : undefined;
+  return valid ? { here, modes, stopsEach, timetable: url.searchParams.get('timetable') === 'true' } : undefined;
 }
 
 /** Rebuilds a request of the loader's from checked values. Visitors cannot make these. */
 export function parseLookup(url: URL): Lookup | undefined {
   const departures = /^\/stops\/([^/]+)\/departures$/.exec(url.pathname);
   if (departures) {
-    if (!/^\d{1,15}$/.test(departures[1]) && !isEncodedStationId(departures[1])) return undefined;
+    const isKnown = isEncodedStationId(departures[1]) || isSubwayStation(decodeURIComponent(departures[1]));
+    if (!/^\d{1,15}$/.test(departures[1]) && !isKnown) return undefined;
     // Not encoded, because on the way from Cloudflare to Transitland that seems to happen
     // again ("%253A"), and then no station is found. The ids need no encoding.
     const id = decodeURIComponent(departures[1]);

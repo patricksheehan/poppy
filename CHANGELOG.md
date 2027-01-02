@@ -4,6 +4,8 @@ What changed and why, newest first. The README and the code comments describe on
 
 ## 2027-01-02
 
+- **Live times for the New York City Subway.** Transitland had none, because the trips in the MTA's live feeds have other names than in its timetable. The server now reads those feeds itself, and has a list of the stations, so it answers there without Transitland. It gets the feeds only when someone asks, which takes about half a second for the first visitor and nothing for those after.
+- These times come without a timetable, which is simpler, but has no scheduled times. So the app and the widget tell the server when "Scheduled times only" is on, and it then asks Transitland. Earlier versions do not, so they show no subway times in New York with that switched on.
 - **Ferries**, in the app, widget and website. They are off until switched on behind the info icon, because most people never take one. The choice is stored as `ferry`, not in `hidden`, so that they are also off for people who chose their modes before. Without `modes`, the server leaves them out too, because earlier versions of the widget cannot read them.
 - 511's data seldom says where a ferry goes, so the server's timetables name the trip's last stop. With your own key, the route's name shows instead.
 - Golden Gate, Treasure Island and Angel Island ferries have no live times, so their scheduled times always show, in red. Otherwise they would never appear for most people.

@@ -46,6 +46,7 @@ export function Departures(props: DeparturesProps) {
     place,
     selected ? [selected] : availableModes(choice),
     selected ? stops : 1,
+    choice.timetable ?? false,
   );
   const mayHaveMore = selected && complete && nearby?.length === stops && stops < MAX_STOPS;
   const noTimes = nearby?.every((n) => toRows(chooseTimes(n.departures, choice.timetable), now).length === 0);

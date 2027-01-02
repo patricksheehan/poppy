@@ -181,10 +181,10 @@ test('nearby answers with every mode in order, ready to show', async () => {
     const wanted = url.searchParams.get('served_by_route_types')!.split(',');
     if (wanted.includes('2')) return new Response('', { status: 500 });
     const stop = Object.keys(types).find((k) => wanted.includes(String(types[k])));
-    return Response.json({ stops: [{ id: stop, stop_name: 'A & B', geometry: { coordinates: [-73.99, 40.765] } }] });
+    return Response.json({ stops: [{ id: stop, stop_name: 'A & B', geometry: { coordinates: [-87.63, 41.878] } }] });
   }) as any;
   const { get } = setUp();
-  const response = await get('/nearby?lat=40.7648&lon=-73.9914');
+  const response = await get('/nearby?lat=41.8781&lon=-87.6298');
   assert.equal(response.status, 200);
   const { modes } = await response.json() as any;
   assert.deepEqual(modes.map((m: any) => m.mode), ['lightRail', 'subway', 'train', 'bus']);
@@ -193,21 +193,21 @@ test('nearby answers with every mode in order, ready to show', async () => {
   ]);
   assert.equal(modes[2].error, 'Transitland returned an error');
 
-  const some = await (await get('/nearby?lat=40.7648&lon=-73.9914&modes=bus,subway')).json() as any;
+  const some = await (await get('/nearby?lat=41.8781&lon=-87.6298&modes=bus,subway')).json() as any;
   assert.deepEqual(some.modes.map((m: any) => m.mode), ['subway', 'bus']); // in the usual order
-  assert.equal((await get('/nearby?lat=40.7648&lon=-73.9914&modes=boat')).status, 404);
-  const ferry = await (await get('/nearby?lat=40.7648&lon=-73.9914&modes=ferry')).json() as any;
+  assert.equal((await get('/nearby?lat=41.8781&lon=-87.6298&modes=boat')).status, 404);
+  const ferry = await (await get('/nearby?lat=41.8781&lon=-87.6298&modes=ferry')).json() as any;
   assert.deepEqual(ferry.modes.map((m: any) => m.mode), ['ferry']); // only when asked for
 
-  assert.equal((await get('/nearby?lat=40.7648&lon=-73.9914&modes=bus&stops=6')).status, 200);
+  assert.equal((await get('/nearby?lat=41.8781&lon=-87.6298&modes=bus&stops=6')).status, 200);
   for (const bad of ['stops=2', 'modes=bus,subway&stops=2', 'modes=bus&stops=7', 'modes=bus&stops=0', 'modes=bus&stops=1.5']) {
-    assert.equal((await get(`/nearby?lat=40.7648&lon=-73.9914&${bad}`)).status, 404, bad);
+    assert.equal((await get(`/nearby?lat=41.8781&lon=-87.6298&${bad}`)).status, 404, bad);
   }
 
   assert.equal((await get('/nearby?lat=91&lon=0')).status, 404);
   assert.equal((await get('/nearby')).status, 404);
   globalThis.fetch = (async () => new Response('', { status: 429 })) as any;
-  assert.equal((await setUp().get('/nearby?lat=40.7648&lon=-73.9914')).status, 429);
+  assert.equal((await setUp().get('/nearby?lat=41.8781&lon=-87.6298')).status, 429);
 });
 
 test('built-in stations need no search, and are asked for by an id that lasts', async () => {
@@ -435,4 +435,101 @@ test('bus stops come from the list too, and from Transitland when that is wrong'
   assert.equal(await name('a&b'), 'A & B');
   assert.deepEqual(calls, ['/stops/f-sf~bay~area~rg:a&b/departures']); // as there is no timetable here
   assert.equal(await name('gone'), 'New');
+});
+
+/** The MTA's feeds, each of which has the trains of `trips` whose line it has. */
+function fakeSubway(trips: [line: string, stops: [id: string, minutes: number][]][], madeAt = Date.now()) {
+  const calls: string[] = [];
+  const state = { broken: '', madeAt };
+  globalThis.fetch = (async (input: any) => {
+    const url = String(input);
+    calls.push(url);
+    if (!url.includes('api-endpoint.mta.info')) {
+      return Response.json({ stops: [{ departures: [{
+        departure: { scheduled_utc: new Date(Date.now() + 60_000).toISOString() },
+        trip: { trip_id: 'x', trip_headsign: 'Planned', route: { route_type: 1, route_short_name: '1' } },
+      }] }] });
+    }
+    const name = url.split('gtfs').at(-1)!;
+    if (state.broken && name === state.broken) return new Response('', { status: 500 });
+    const lines: Record<string, string> = { '': '1237', '-nqrw': 'NQRW', '-ace': 'ACE' };
+    const made = trips.filter(([line]) => lines[name]?.includes(line[0])).map(([line, stops], i) => [2, message([1, `${i}`], [3, message(
+      [1, message([1, `${line} ${i}`], [5, line])],
+      ...stops.map(([id, minutes]): [number, Buffer] => [2, message([2, message([2, Math.round(madeAt / 1000) + minutes * 60])], [4, id])]),
+    )])] as [number, Buffer]);
+    const elsewhere: [number, Buffer] = [2, message([1, 'x'], [3, message([1, message([1, 'elsewhere'], [5, 'G'])])])];
+    return new Response(new Uint8Array(message([1, message([1, '1.0'], [3, Math.round(state.madeAt / 1000)])], elsewhere, ...made)));
+  }) as any;
+  return { calls, state, toTransitland: () => calls.filter((url) => url.includes('transit.land')) };
+}
+
+const TIMES_SQ = '/nearby?lat=40.7553&lon=-73.9875&modes=subway';
+
+test('subway: live times come from the MTA, without Transitland', async () => {
+  const now = Math.floor(realNow() / 1000) * 1000;
+  Date.now = () => now;
+  const { calls, toTransitland } = fakeSubway([
+    ['1', [['127N', 4], ['101N', 40]]],
+    ['1', [['127S', 6], ['142S', 30]]],
+    ['7X', [['725N', 3], ['701N', 33]]],
+    ['7', [['701S', 1], ['725S', 9]]], // ends here
+    ['A', [['R16N', 5], ['R01N', 50]]], // sent another way
+    ['N', [['R16S', 150], ['D43S', 200]]], // too far ahead
+  ]);
+  const { get } = setUp();
+  const answer = await (await get(TIMES_SQ)).json() as any;
+  assert.equal(answer.modes[0].stop.name, 'Times Sq-42 St');
+  assert.deepEqual(answer.modes[0].rows.map((r: any) => [r.route, r.destination, r.color, (r.departures[0].time - now) / 60_000, r.departures[0].realtime]), [
+    ['7X', 'Flushing-Main St', '#9A38A1', 3, true],
+    ['1', 'Van Cortlandt Park-242 St', '#D82233', 4, true],
+    ['A', 'Astoria-Ditmars Blvd', '#0062CF', 5, true],
+    ['1', 'South Ferry', '#D82233', 6, true],
+  ]);
+  assert.equal(calls.length, 8); // each feed once, though several stations need them
+  assert.deepEqual(toTransitland(), []);
+});
+
+test('subway: older times do while newer ones are on the way, but not for long', async () => {
+  let now = realNow();
+  Date.now = () => now;
+  const { calls, state } = fakeSubway([['1', [['127N', 20], ['101N', 60]]]]);
+  const { get } = setUp();
+  const updatedAt = async () => ((await (await get(TIMES_SQ)).json()) as any).updatedAt;
+  const start = now;
+  assert.equal(await updatedAt(), start);
+  now += 40_000;
+  assert.equal(await updatedAt(), start);
+  assert.equal(calls.length, 8);
+  now = state.madeAt = start + 60_000;
+  assert.equal(await updatedAt(), start);
+  await new Promise((done) => setTimeout(done, 10));
+  assert.equal(calls.length, 16);
+  assert.equal(await updatedAt(), now);
+  now = state.madeAt = start + 600_000;
+  assert.equal(await updatedAt(), now); // waited
+});
+
+test('subway: Transitland gives scheduled times, and all of them when a feed fails or is stuck', async () => {
+  const trips: Parameters<typeof fakeSubway>[0] = [['1', [['127N', 4], ['101N', 40]]]];
+  const destinations = async (query = '', change = (_: { broken: string; madeAt: number }) => {}) => {
+    const fake = fakeSubway(trips);
+    change(fake.state);
+    const { modes } = await (await setUp().get(TIMES_SQ + query)).json() as any;
+    return { to: modes[0].rows.map((r: any) => r.destination), asked: fake.toTransitland().length > 0 };
+  };
+  const timetable = await destinations('&timetable=true');
+  assert.deepEqual(timetable, { to: ['Planned'], asked: true });
+  assert.ok((await destinations('', (s) => { s.madeAt -= HOUR; })).to.every((to: string) => to === 'Planned'));
+  // The N, Q, R and W stop here, but the G does not.
+  assert.ok((await destinations('', (s) => { s.broken = '-nqrw'; })).asked);
+  assert.ok((await destinations('', (s) => { s.broken = '-g'; })).to.includes('Van Cortlandt Park-242 St'));
+});
+
+test('subway: PATH stations are in the list, but their times are not in the feeds', async () => {
+  const { toTransitland } = fakeSubway([]);
+  const { get } = setUp();
+  const { modes } = await (await get('/nearby?lat=40.7342&lon=-74.1644&modes=subway')).json() as any; // Newark Penn
+  assert.equal(modes[0].stop.name, 'Newark');
+  assert.ok(toTransitland().length > 0);
+  for (const url of toTransitland()) assert.match(url, /\/stops\/f-dr5r-path~nj~us:\d+\/departures\?/);
 });

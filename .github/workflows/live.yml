@@ -43,6 +43,19 @@ jobs:
           done
           echo "::error::The server gives no upcoming BART and bus departures at 16th Street / Mission."
           exit 1
+      # Without live times it would quietly fall back on Transitland, which has none there.
+      - name: New York subway
+        if: always() && !inputs.fail
+        run: |
+          url='https://poppy-api.poppy-transit.workers.dev/nearby?lat=40.7553&lon=-73.9875&modes=subway'
+          for try in 1 2 3; do
+            if curl -sS --max-time 60 "$url" -o subway.json && jq -e '
+              any(.modes[].rows[]?.departures[]?; .realtime)' subway.json; then exit 0; fi
+            head -c 1000 subway.json || true
+            if [ "$try" -lt 3 ]; then sleep 90; fi
+          done
+          echo "::error::The server gives no live subway times at Times Square."
+          exit 1
       - name: Website
         if: always() && !inputs.fail
         run: |
