@@ -12,10 +12,8 @@ export const colors = {
   text: '#C3C6F7', // lighter than violet, to stand out from the colors of lines
   red: '#FF8C8C',
   gray: '#A9B5B5',
-  barTop: '#21465159', // the background there, see-through
-  barBottom: '#0C354059',
+  barBottom: '#0C354059', // the background there, see-through
   // A little lighter, because Apple's blur darkens: together they match the background.
-  barTopIos: '#2F5E6A59',
   barBottomIos: '#11465159',
 };
 

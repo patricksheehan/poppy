@@ -4,6 +4,7 @@ What changed and why, newest first. The README and the code comments describe on
 
 ## 2027-01-02
 
+- **The buttons at the top scroll with the page**, in the app and on the website, instead of floating over it on a blurred bar. That leaves more room for departures. The website's other pages do the same with their header. The app's content stops below the status bar, so that it never runs through the clock.
 - **One line per stop** in the app and on the website, as in the widget: the icon, the name and the distance. More departures fit on the screen. The icon still shows only when there are several kinds of transit. Long stop names are cut off, but long destinations still wrap.
 - **Poppies on the website:** a field of ASCII poppies sways behind the pages on wide screens, which were empty at the sides. It is fainter and blurred behind the text, on a panel with a shadow, and stays still for people who ask for less motion. Phones and the app have no room for it.
 - **Live times for the New York City Subway.** Transitland had none, because the trips in the MTA's live feeds have other names than in its timetable. The server now reads those feeds itself, and has a list of the stations, so it answers there without Transitland. It gets the feeds only when someone asks, which takes about half a second for the first visitor and nothing for those after.
