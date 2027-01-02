@@ -15,8 +15,8 @@ export const colors = {
   barTop: '#21465159', // the background there, see-through
   barBottom: '#0C354059',
   // A little lighter, because Apple's blur darkens: together they match the background.
-  barTopIos: '#27626B59',
-  barBottomIos: '#01465159',
+  barTopIos: '#2F5E6A59',
+  barBottomIos: '#11465159',
 };
 
 // All text is lowercase, except the codes of lines, what people type, and the body of the pages in public/.
