@@ -1,5 +1,6 @@
 #!/bin/bash
 # Takes the screenshots on one new simulator: run.sh <Poppy.app> <device type> <output folder>
+# The app must be built to use the server that this starts, which needs TRANSITLAND_API_KEY.
 set -euxo pipefail
 app=$1 device=$2 out=$3
 debug=/tmp/shots-debug
@@ -7,6 +8,12 @@ mkdir -p "$out" "$debug"
 cd "$(dirname "$app")"
 app=$PWD/$(basename "$app")
 cd "$(git rev-parse --show-toplevel)/store/shots"
+
+node server.ts > "$debug/server.log" 2>&1 &
+server=$!
+trap 'kill $server; cat "$debug/server.log"' EXIT
+# Also loads the first times.
+curl -sS --fail --retry 10 --retry-delay 1 --retry-all-errors -o /dev/null 'http://localhost:8787/nearby?lat=37.7648&lon=-122.4240'
 
 # The newest iOS that runs on this iPhone. Some are only for newer ones.
 runtime=$(xcrun simctl list runtimes available -j |

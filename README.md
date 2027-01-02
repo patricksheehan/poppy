@@ -204,9 +204,9 @@ The feeds have no scheduled times. Those come from Transitland, and so do all ti
 
 `store/` has the screenshots to upload to App Store Connect, in the two iPhone sizes it asks for. To take them again, run "Screenshots" from the Actions tab. It builds the app, opens it near 16th and Mission in simulators, adds the widget to the Home Screen, and opens a pull request with the new images, including the one at the top of this page. On a branch other than `main`, it commits them to that branch instead.
 
-It takes about 20 minutes. The images show real departures, so run it on a weekday during the day. It uses a few of the server's monthly requests.
+It takes about 20 minutes. You can run it at any time. The images show the departures planned for next Tuesday at the hour you choose, 5 PM unless you change it, as if they were live. `store/shots/server.ts` gives those to the app in place of the real server. It uses about 50 Transitland requests, which the server's monthly limit does not count.
 
-To set up, allow GitHub Actions to create pull requests under Settings > Actions > General. It uses the `STATIONS_DEPLOY_KEY` from Protecting `main`, so that the checks run on its pull request.
+To set up, allow GitHub Actions to create pull requests under Settings > Actions > General. It uses the `TRANSITLAND_API_KEY` secret, and the `STATIONS_DEPLOY_KEY` from Protecting `main`, so that the checks run on its pull request.
 
 `store/shots/` drives the simulators. It adds the widget by tapping through iOS's own screens, so a new iOS version can break it. If a run fails, its `debug` files show the screen at each step.
 

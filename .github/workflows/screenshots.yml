@@ -1,9 +1,15 @@
 # Takes the App Store screenshots in store/, and the README's, of the real app and widget in
 # iPhone simulators. Only runs by hand, from the Actions tab. On main it opens a pull request
 # with them, and on another branch it commits them there.
+# They show what is planned for next Tuesday at the chosen hour, as if it were live: see store/shots/planned.ts.
 name: Screenshots
 on:
   workflow_dispatch:
+    inputs:
+      hour:
+        description: Hour of the day to show, from 5 to 21
+        type: number
+        default: 17
 
 permissions:
   contents: read
@@ -19,8 +25,14 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: npx expo prebuild --platform ios
+      # The widget may only use http, for the stand-in server below, with this. The app already may.
       - run: |
+          /usr/libexec/PlistBuddy -c 'Add :NSAppTransportSecurity dict' \
+            -c 'Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true' targets/widget/Info.plist
+      - run: npx expo prebuild --platform ios
+      - env:
+          EXPO_PUBLIC_SERVER_URL: http://localhost:8787 # store/shots/server.ts
+        run: |
           set -o pipefail
           xcodebuild -workspace ios/Poppy.xcworkspace -scheme Poppy -configuration Release \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
@@ -46,9 +58,23 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: app }
       - run: tar xzf app.tgz
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
       - run: brew install xcodegen
-      - run: sudo systemsetup -settimezone America/Los_Angeles || true
-      - run: bash store/shots/run.sh Poppy.app '${{ matrix.device }}' "$PWD/shots/${{ matrix.size }}"
+      # The simulators follow this clock. A time zone where it is that hour now keeps the status bar,
+      # the widget and the app's "Last updated" in agreement.
+      - env:
+          HOUR: ${{ inputs.hour }}
+        run: |
+          [[ $HOUR =~ ^[0-9]+$ ]] && (( HOUR >= 5 && HOUR <= 21 )) || { echo "::error::The hour must be from 5 to 21"; exit 1; }
+          ahead=$(( (HOUR - 10#$(date -u +%H) + 36) % 24 - 12 )) # of UTC, from -12 to 11
+          zone=Etc/GMT$(printf '%+d' $(( -ahead ))) # these names have the sign the other way round
+          sudo ln -sf "/var/db/timezone/zoneinfo/$zone" /etc/localtime
+          date
+          (( 10#$(date +%H) == HOUR ))
+      - env:
+          TRANSITLAND_API_KEY: ${{ secrets.TRANSITLAND_API_KEY }}
+        run: bash store/shots/run.sh Poppy.app '${{ matrix.device }}' "$PWD/shots/${{ matrix.size }}"
       - uses: actions/upload-artifact@v4
         with: { name: 'shots-${{ matrix.size }}', path: shots, retention-days: 7 }
       - if: failure()
