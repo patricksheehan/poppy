@@ -211,7 +211,16 @@ private struct ListLayout {
         }
         let named = stopNames ? [10, 9, 8, 7, 6, 5, 4, 3, 2].map { layout($0, true) } : []
         let plain = [3, 2].map { layout($0, false) }
-        return (named + plain).first { $0.height <= height } ?? layout(1, false)
+        return (named + plain).first { $0.height <= height } ?? layout(1, false).squeezed(into: height)
+    }
+
+    /// With the lines a little closer together if that is what it takes, and without the last stops if even
+    /// that is not enough. The small and medium sizes have no room for every mode on some iPhones.
+    private func squeezed(into height: Double) -> ListLayout {
+        var layout = self
+        while layout.height * 0.9 > height, layout.rows.count > 1 { layout.rows.removeLast() }
+        layout.stretch = min(1, max(0.9, height / layout.height))
+        return layout
     }
 
     /// As many stops of one mode as fit, then more rows for each in turn, nearest first.

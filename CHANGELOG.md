@@ -4,6 +4,8 @@ What changed and why, newest first. The README and the code comments describe on
 
 ## 2027-01-02
 
+- **Ferries are on by default**, in the app, widget and website, also for people who chose their modes before. They can be switched off behind the info icon like any other kind, and are now stored in `hidden` too. A choice made while they were off by default cannot be told from no choice, so whoever had switched them on and off again has to switch them off once more.
+- With five kinds of transit, the small and medium widgets were too short on most iPhones. Their lines now move a little closer together, and on the smallest iPhones the last kind is left out.
 - **The buttons at the top scroll with the page**, in the app and on the website, instead of floating over it on a blurred bar. That leaves more room for departures. The website's other pages do the same with their header. The app's content stops below the status bar, so that it never runs through the clock.
 - **One line per stop** in the app and on the website, as in the widget: the icon, the name and the distance. More departures fit on the screen. The icon still shows only when there are several kinds of transit. Long stop names are cut off, but long destinations still wrap.
 - **The top of the screen in Safari on iPhone** matches the website's background. Since iOS 26 Safari ignores `theme-color`, and used the darker color from the bottom of the page. A thin strip at the top now gives Safari the right color. What scrolls up ends there, as in the app, so that it never runs through the clock.
@@ -16,7 +18,7 @@ What changed and why, newest first. The README and the code comments describe on
 - The screenshots no longer wait 12 minutes for the app's animations to end. The blur of its bars is an animation that is held partway, so they never did.
 - The screenshots clear any notification first. iOS sends some on a new iPhone, and one covered the app's buttons.
 - **New icon:** the widget's large ASCII poppies, in the app's colors and in place of the painted ones, to match the app. On iPhone it is Liquid Glass, with every character its own piece of glass.
-- **Ferries**, in the app, widget and website. They are off until switched on behind the info icon, because most people never take one. The choice is stored as `ferry`, not in `hidden`, so that they are also off for people who chose their modes before. Without `modes`, the server leaves them out too, because earlier versions of the widget cannot read them.
+- **Ferries**, in the app, widget and website. Without `modes`, the server leaves them out too, because earlier versions of the widget cannot read them.
 - 511's data seldom says where a ferry goes, so the server's timetables name the trip's last stop. With your own key, the route's name shows instead.
 - Golden Gate, Treasure Island and Angel Island ferries have no live times, so their scheduled times always show, in red. Otherwise they would never appear for most people.
 - **Pictures on the WS2812B sign:** a wave and a baseball can replace the names of the directions, which leaves room for a next time that is twice as tall.

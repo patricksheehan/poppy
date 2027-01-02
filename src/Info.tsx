@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
-import type { Choice } from '../core/choice.ts';
+import { availableModes, type Choice } from '../core/choice.ts';
 import type { Place } from '../core/geocode.ts';
 import { PRIVACY_URL, SERVER_URL, SUPPORT_URL, TERMS_URL, TRANSITLAND_TERMS_URL } from './config';
 import { TextLink } from './controls';
@@ -38,7 +38,7 @@ export function Info(props: InfoProps) {
           {place && <TextLink small label="Use my location" onPress={onUseLocation} />}
         </View>
       )}
-      {(choice.timetable || choice.ferry) && (
+      {(choice.timetable || availableModes(choice).includes('ferry')) && (
         <Text style={footerText}>
           <Text style={scheduled}>Red underlined times</Text> are from the timetable, not live
         </Text>
