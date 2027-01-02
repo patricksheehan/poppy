@@ -18,13 +18,7 @@ if [[ -z $state ]]; then
   echo "$id" > "$work/simulator" # for run.sh
   rm -f "$work/installed"
 fi
-# It only takes a time zone when it starts.
-if [[ $state != Booted || $(cat "$work/zone" 2> /dev/null) != "$zone" ]]; then
-  if [[ $state == Booted ]]; then xcrun simctl shutdown "$id"; fi
-  SIMCTL_CHILD_TZ=$zone xcrun simctl boot "$id"
-  echo "$zone" > "$work/zone"
-fi
-
+# Before the simulator starts, because that leaves little of a small computer for anything else.
 made=$( (cat project.yml Host.swift Shots.swift; xcodebuild -version; echo "$id") | md5)
 if [[ $(cat "$work/made" 2> /dev/null) != "$made" ]]; then
   cp project.yml Host.swift Shots.swift "$work/"
@@ -32,6 +26,13 @@ if [[ $(cat "$work/made" 2> /dev/null) != "$made" ]]; then
   xcodebuild build-for-testing -project "$work/Shots.xcodeproj" -scheme Shots -destination "id=$id" \
     -derivedDataPath "$work/build" > "$work/build.log" 2>&1 || { grep -E 'error:' "$work/build.log"; tail -30 "$work/build.log"; exit 1; }
   echo "$made" > "$work/made"
+fi
+
+# It only takes a time zone when it starts.
+if [[ $state != Booted || $(cat "$work/zone" 2> /dev/null) != "$zone" ]]; then
+  if [[ $state == Booted ]]; then xcrun simctl shutdown "$id"; fi
+  SIMCTL_CHILD_TZ=$zone xcrun simctl boot "$id"
+  echo "$zone" > "$work/zone"
 fi
 xcrun simctl bootstatus "$id"
 xcrun simctl location "$id" set 37.7648,-122.4240 # near 16th and Mission

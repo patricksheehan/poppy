@@ -88,6 +88,7 @@ jobs:
           TRANSITLAND_API_KEY: ${{ secrets.TRANSITLAND_API_KEY }}
         run: bash store/shots/serve.sh "$ZONE" bash store/shots/run.sh Poppy.app shots-work shots/iphone-6.3in
       - run: |
+          xcrun simctl shutdown all # it slows the rest down a lot
           swiftc -parse-as-library store/shots/images.swift targets/widget/PoppyArt.swift -o shots-work/images
           shots-work/images shots/iphone-6.3in shots
       - uses: actions/upload-artifact@v4
