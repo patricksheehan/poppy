@@ -1,6 +1,6 @@
 # Security
 
-Please don't open a public issue for a security problem. Email [poppy@patricksheehan.co](mailto:poppy@patricksheehan.co), or use "Report a vulnerability" on the repository's [Security tab](https://github.com/patricksheehan/poppy/security).
+Please don't open a public issue for a security problem. Email [poppy@poppytransit.app](mailto:poppy@poppytransit.app), or use "Report a vulnerability" on the repository's [Security tab](https://github.com/patricksheehan/poppy/security).
 
 Say what someone could do with it and how to reproduce it. Poppy is a small project run in spare time, so a reply may take some days. Please give time for a fix before you publish details.
 
