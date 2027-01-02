@@ -1,0 +1,41 @@
+# TEMPORARY: shows the icon as Apple's tools draw it.
+name: Icon preview
+on:
+  push:
+    branches: [claude/sweet-dijkstra-jr35no-icon]
+    paths: [.github/workflows/icon-preview.yml, 'assets/AppIcon.icon/**']
+permissions: { contents: write }
+jobs:
+  render:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          tool=$(find "$(xcode-select -p)/.." /Applications/Xcode*.app/Contents/Applications -name ictool -type f 2>/dev/null | head -1); echo "tool: $tool"
+          "$tool" --help || true
+          mkdir -p icon-preview
+          for r in Default Dark TintedDark ClearDark; do
+            "$tool" assets/AppIcon.icon --export-image --output-file "icon-preview/$r.png" --platform iOS --rendition $r --width 1024 --height 1024 --scale 1 || true
+          done
+          "$tool" assets/AppIcon.icon --export-image --output-file icon-preview/small.png --platform iOS --rendition Default --width 60 --height 60 --scale 3 || true
+          mkdir out; xcrun actool assets/AppIcon.icon --compile out --platform iphoneos --minimum-deployment-target 16.4 --app-icon AppIcon --output-partial-info-plist out/p.plist || true
+          ls -l out icon-preview; cp out/*.png icon-preview/ || true
+      - run: |
+          git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add icon-preview; git commit -m 'Icon preview'; git pull --rebase origin claude/sweet-dijkstra-jr35no-icon; git push origin HEAD:claude/sweet-dijkstra-jr35no-icon
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx expo prebuild --platform ios
+      - run: |
+          set -o pipefail
+          xcodebuild -workspace ios/Poppy.xcworkspace -scheme Poppy -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGN_IDENTITY=- > build.log 2>&1 || { grep -E 'error:|error ' build.log | head -30; tail -40 build.log; exit 1; }
+          app=build/Build/Products/Release-iphonesimulator/Poppy.app
+          ls -l $app/*.png $app/Assets.car; plutil -p $app/Info.plist | grep -A12 -i icon
+          xcrun assetutil --info $app/Assets.car | grep -i -B3 -A3 AppIcon | head -60
