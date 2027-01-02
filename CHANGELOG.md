@@ -8,6 +8,7 @@ What changed and why, newest first. The README and the code comments describe on
 - 511's data seldom says where a ferry goes, so the server's timetables name the trip's last stop. With your own key, the route's name shows instead.
 - Golden Gate, Treasure Island and Angel Island ferries have no live times, so their scheduled times always show, in red. Otherwise they would never appear for most people.
 - **Pictures on the WS2812B sign:** a wave and a baseball can replace the names of the directions, which leaves room for a next time that is twice as tall.
+- The contact email is now support@poppytransit.app, to match the website's address.
 
 ## 2027-01-01
 

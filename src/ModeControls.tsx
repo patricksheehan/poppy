@@ -51,7 +51,7 @@ export function Switches({ choice, onChange }: { choice: Choice; onChange: (choi
       })}
       <SwitchRow
         icon={<MaterialCommunityIcons name="clock" size={24} color={colors.violet} />}
-        label="Scheduled times only"
+        label="Scheduled times"
         value={choice.timetable ?? false}
         onChange={() => onChange(toggleTimetable(choice))}
       />
