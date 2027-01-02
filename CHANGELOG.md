@@ -4,7 +4,7 @@ What changed and why, newest first. The README and the code comments describe on
 
 ## 2027-01-02
 
-- **The poppies are at the bottom of the screen**, in the app and on the website, whenever there is room for them below the departures, and grow to fill it: up to the width of the screen, and then with longer stems. Before, they were at the top, and only when there were no times. Wide screens have the field of poppies instead.
+- **The poppies are at the bottom of the screen**, in the app and on the website, whenever there is room for them below the departures, and grow to fill it: young ones in a little room, and taller ones with larger blooms, from the same roots, in more. They are finer than before, to look like flowers when small. Before, they were at the top, and only when there were no times. Wide screens have the field of poppies instead.
 - **Ferries are on by default**, in the app, widget and website, also for people who chose their modes before. They can be switched off behind the info icon like any other kind, and are now stored in `hidden` too. A choice made while they were off by default cannot be told from no choice, so whoever had switched them on and off again has to switch them off once more.
 - With five kinds of transit, the small and medium widgets were too short on most iPhones. Their lines now move a little closer together, and on the smallest iPhones the last kind is left out.
 - **The buttons at the top scroll with the page**, in the app and on the website, instead of floating over it on a blurred bar. That leaves more room for departures. The website's other pages do the same with their header. The app's content stops below the status bar, so that it never runs through the clock.

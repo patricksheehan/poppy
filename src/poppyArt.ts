@@ -1,51 +1,84 @@
-/** Like those in the icon. The iOS widget has its own, in targets/widget/PoppyArt.swift. */
-interface Plant {
-  top: number; // the row of the bloom's first line, when the art is at its shortest
-  left: number; // the column of the bloom
-  bloom: string[];
-  stem: number[]; // its columns from the bloom down, when the art is at its shortest
+// Poppies like those in the icon. The iOS widget has its own, in targets/widget/PoppyArt.swift.
+
+interface Bloom {
+  lines: string[];
+  stem: number; // the column where its stem starts
 }
 
+const BLOOMS = {
+  bud: { lines: ['0'], stem: 0 },
+  buds: { lines: ['0', '0'], stem: 0 },
+  small: { lines: ['.@.@.', '@@@@@', "'@@@'"], stem: 2 },
+  left: { lines: ['  .@@.', ".@@@@'", " '@@'"], stem: 2 },
+  right: { lines: [' .@@.', "'@@@@.", "  '@@'"], stem: 3 },
+  wide: { lines: ['.@@.@@.', '@@@@@@@', "'@@:@@'", "  '@'"], stem: 3 },
+  medium: { lines: ['.@@. .@.', '@@@@.@@@', "'@@%:%@'", "  '@@@'"], stem: 4 },
+  large: { lines: ['.@@@.  .@.', '@@@@@@.@@@', "'@@%::%@@'", "  '@@@@'"], stem: 5 },
+  huge: { lines: [' .@@@.  .@@.', '@@@@@@@.@@@@@', "'@@@%:::%@@@'", "  '@@@@@@@'"], stem: 6 },
+  bigLeft: { lines: ['     .@@.', "  .@@@@@'", ".@@@@@'", " '@@'"], stem: 3 },
+  bigRight: { lines: ['.@@.', "'@@@@@.", "  '@@@@@.", "    '@@'"], stem: 5 },
+} satisfies Record<string, Bloom>;
+
+/** Where a bloom is: the column of its stem, and how far down, from 0 to 1. */
+type Head = [bloom: keyof typeof BLOOMS, column: number, down: number];
+
+interface Plant {
+  root: number; // the same column at every size
+  heads: [young: Head, grown: Head, tall: Head];
+}
+
+/** The ones at the back first. */
 const PLANTS: Plant[] = [
-  { top: 0, left: 10, bloom: ['0'], stem: [10, 10, 9, 9, 9, 8, 8, 7, 7, 7, 6, 7] },
-  { top: 0, left: 13, bloom: ['.@@. .@.', '@@@@.@@@', "'@@%:%@'", "  '@@@'"], stem: [17, 16, 15, 14, 14, 13, 12, 11, 10] },
-  { top: 0, left: 25, bloom: ['0', '0'], stem: [25, 25, 24, 24, 24, 23, 23, 22, 21, 21, 20] },
-  { top: 1, left: 2, bloom: ['  .@@.', ".@@@@'", " '@@'"], stem: [4, 5, 7, 8, 10, 11, 12, 14, 14] },
-  { top: 2, left: 27, bloom: [' .@@.', "'@@@@.", "  '@@'"], stem: [31, 30, 28, 27, 25, 24, 22, 21] },
-  { top: 5, left: 21, bloom: ['.@.@.', '@@@@@', "'@@@'"], stem: [22, 21, 18, 16, 16] },
-  { top: 6, left: 0, bloom: ['.@', '@@@', "'@'"], stem: [1, 3, 5, 6] },
-  { top: 6, left: 34, bloom: ['0'], stem: [34, 32, 31, 29, 28, 26] },
+  { root: 11, heads: [['bud', 9, 0], ['buds', 7, 0.05], ['buds', 5, 0.04]] },
+  { root: 22, heads: [['bud', 21, 0.1], ['buds', 20, 0], ['buds', 21, 0.02]] },
+  { root: 36, heads: [['bud', 38, 0], ['buds', 38, 0], ['buds', 38, 0]] },
+  { root: 27, heads: [['large', 29, 0], ['huge', 29, 0.03], ['huge', 29, 0]] },
+  { root: 14, heads: [['medium', 15, 0.3], ['large', 14, 0.1], ['huge', 13, 0.09]] },
+  { root: 39, heads: [['wide', 44, 0.1], ['large', 46, 0.08], ['huge', 47, 0.07]] },
+  { root: 8, heads: [['left', 3, 0.5], ['bigLeft', 3, 0.42], ['bigLeft', 3, 0.3]] },
+  { root: 45, heads: [['right', 52, 0.5], ['bigRight', 52, 0.4], ['bigRight', 52, 0.33]] },
+  { root: 19, heads: [['small', 22, 1], ['medium', 22, 0.58], ['large', 21, 0.38]] },
+  { root: 33, heads: [['small', 37, 1], ['wide', 37, 0.5], ['large', 38, 0.34]] },
+  { root: 48, heads: [['bud', 55, 1], ['bud', 55, 0.8], ['buds', 55, 0.6]] },
+  { root: 42, heads: [['bud', 47, 0.9], ['small', 46, 0.83], ['medium', 47, 0.64]] },
+  { root: 12, heads: [['bud', 8, 0.9], ['small', 11, 0.8], ['medium', 11, 0.62]] },
+  { root: 30, heads: [['bud', 31, 0.85], ['small', 30, 0.92], ['wide', 30, 0.68]] },
 ];
 
-export const COLUMNS = 35;
-export const MIN_ROWS = 13;
-const TALLEST_BLOOM = 4;
+export const COLUMNS = 56;
+export const SHORTEST = 10; // lines
+const GROWN = 20;
+const TALL = 34;
+const SHORTEST_STEM = 3;
 
-/** Poppies that fill `rows` lines. With more of them the stems are longer, and the blooms further apart. */
+/** Poppies that fill `rows` lines, at least `SHORTEST`. With more of them the same plants are taller, with larger blooms. */
 export function drawPoppies(rows: number): string {
   const grid = Array.from({ length: rows }, () => new Array<string>(COLUMNS).fill(' '));
-  const stretch = (rows - TALLEST_BLOOM) / (MIN_ROWS - TALLEST_BLOOM);
-  const topOf = (plant: Plant) => Math.round(plant.top * stretch);
-  for (const plant of PLANTS) {
-    const start = topOf(plant) + plant.bloom.length;
+  const plants = PLANTS.map(({ root, heads }) => {
+    const [name, column, down] = heads[rows >= TALL ? 2 : rows >= GROWN ? 1 : 0];
+    const { lines, stem } = BLOOMS[name];
+    const top = Math.round(down * (rows - SHORTEST_STEM - lines.length));
+    return { root, column, lines, left: column - stem, top, start: top + lines.length };
+  });
+  for (const { root, column, start } of plants) {
+    const length = rows - 1 - start;
     const columnAt = (row: number) => {
-      const at = ((row - start) / (rows - 1 - start)) * (plant.stem.length - 1);
-      const i = Math.min(Math.floor(at), plant.stem.length - 2);
-      return Math.round(plant.stem[i] + (plant.stem[i + 1] - plant.stem[i]) * (at - i));
+      const up = (rows - 1 - row) / length;
+      return Math.round(root + (column - root) * up + Math.min(1.5, length / 14) * Math.sin(up * 2 * Math.PI + root));
     };
     for (let row = start; row < rows; row++) {
-      const x = columnAt(row);
-      const step = row < rows - 1 ? columnAt(row + 1) - x : 0;
+      const x = row === rows - 1 ? root : Math.min(COLUMNS - 1, Math.max(0, columnAt(row)));
+      const step = row < rows - 2 ? columnAt(row + 1) - x : row < rows - 1 ? root - x : 0;
       const char = step > 0 ? '\\' : step < 0 ? '/' : '|';
       const other = grid[row][x];
       grid[row][x] = other === ' ' || other === char ? char : 'X';
     }
   }
   // After all the stems, which go behind them.
-  for (const plant of PLANTS) {
-    plant.bloom.forEach((line, i) =>
+  for (const { lines, left, top } of plants) {
+    lines.forEach((line, i) =>
       [...line].forEach((char, j) => {
-        if (char !== ' ') grid[topOf(plant) + i][plant.left + j] = char;
+        if (char !== ' ') grid[top + i][left + j] = char;
       }),
     );
   }
