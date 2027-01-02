@@ -3,10 +3,11 @@ import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { Background } from './Background';
 import { SERVER_URL } from './config';
 import { Departures } from './Departures';
 import { KeyForm } from './KeyForm';
-import { colors, column } from './theme';
+import { column } from './theme';
 import { useApiKey } from './useApiKey';
 import { useChoice } from './useChoice';
 import { usePlace } from './usePlace';
@@ -25,7 +26,13 @@ export default function App() {
     (fontsReady || fontError) &&
     choice !== undefined &&
     (demo || (place !== undefined && (SERVER_URL || apiKey !== undefined)));
-  if (!ready) return <View style={styles.screen} />;
+  if (!ready) {
+    return (
+      <View style={styles.screen}>
+        <Background />
+      </View>
+    );
+  }
 
   return (
     <SafeAreaProvider>
@@ -45,6 +52,7 @@ export default function App() {
         />
       ) : (
         <SafeAreaView style={styles.screen}>
+          <Background />
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
             <KeyForm onSave={saveApiKey} onDemo={() => setDemo(true)} />
           </ScrollView>
@@ -55,6 +63,6 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
+  screen: { flex: 1 },
   content: { ...column, flexGrow: 1, padding: 20 },
 });

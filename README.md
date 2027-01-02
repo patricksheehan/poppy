@@ -8,7 +8,7 @@ Poppy is the transit app for locals.
 It comes in two forms that share the same code: a phone app, and an LED sign for your window.
 
 <p>
-  <img src="docs/app.png" height="480" alt="App showing the nearest light rail, subway, train and bus stops with minutes to each departure (demo data)"/>
+  <img src="docs/app.png" height="480" alt="App showing the nearest light rail, subway, train and bus stops with minutes to each departure"/>
   <img src="docs/sign.png" height="200" alt="LED sign showing minutes to the next trains in both directions (sample data)"/>
 </p>
 
@@ -24,7 +24,7 @@ Transitland covers agencies worldwide, so this is not limited to the Bay Area.
 
 Tap a kind of transit at the top to see only its nearest stops, and tap it again to see every kind. You can also swipe left or right to go through them. To hide a kind you never use, or to add ferries, which are off at first, tap the info icon at the bottom.
 
-It shows only live times. To see the timetable instead, tap the info icon and switch on "Scheduled times only". Those times are red and underlined. Golden Gate, Treasure Island and Angel Island ferries have no live times, so theirs show without the switch too.
+It shows only live times. To see the timetable instead, tap the info icon and switch on "Scheduled times". Those times are red and underlined. Golden Gate, Treasure Island and Angel Island ferries have no live times, so theirs show without the switch too.
 
 If you do not share your location, you can enter an address instead. To change it later, tap the info icon at the bottom. [Photon](https://photon.komoot.io), a free public service, looks it up.
 
@@ -138,6 +138,8 @@ It shows the top left quarter of the sign. An indoor panel can be powered by the
 4. Power the board by USB-C.
 5. Set `test` to `"true"` in the file to see how the LEDs in your panels are connected, then set `first_led` and `led_runs` to match. The blue dots count the panels.
 
+To show pictures instead of names, set `top_picture` and `bottom_picture` to `wave` or `baseball`. Each direction then has two times, with the next one 5.5 in tall.
+
 All LEDs at full white would need over 90 A. The sign lights few of them, and dims itself to stay under `max_milliamps`. **Do not connect other software to the panels without such a limit.**
 
 ## Deployment
@@ -198,6 +200,16 @@ The server gets the subway's live times from the MTA, which needs no key. It ask
 
 The feeds have no scheduled times. Those come from Transitland, and so do all times when the MTA's feeds fail. PATH and AirTrain Newark always do.
 
+### Screenshots
+
+`store/` has the screenshots to upload to App Store Connect, in the two iPhone sizes it asks for. To take them again, run "Screenshots" from the Actions tab. It builds the app, opens it near 16th and Mission in simulators, adds the widget to the Home Screen, and opens a pull request with the new images, including the one at the top of this page. On a branch other than `main`, it commits them to that branch instead.
+
+It takes about half an hour. The images show real departures, so run it on a weekday during the day. It uses a few of the server's monthly requests.
+
+To set up, allow GitHub Actions to create pull requests under Settings > Actions > General. It uses the `STATIONS_DEPLOY_KEY` from Protecting `main`, so that the checks run on its pull request.
+
+`store/shots/` drives the simulators. It adds the widget by tapping through iOS's own screens, so a new iOS version can break it. If a run fails, its `debug` files show the screen at each step.
+
 ### Monitoring
 
 `.github/workflows/live.yml` checks four times a day that the server gives upcoming departures, and live ones for New York's subway, and that the website loads. On the 1st of each month it also sends a fresh build to TestFlight, where builds expire after 90 days. In a fork, change the addresses in it.
@@ -211,8 +223,10 @@ When the live check, the quota check, the station list, the daily server update 
 - `core/`: finds stops, and fetches and organizes departures. No dependencies.
 - `src/`: the phone app.
 - `public/`: website pages. `index.html` is the page the app loads into. `privacy.html` is the privacy policy, which the app links to. Update it when the app's use of data changes. `terms.html` has the terms of use and data credits. `style.css` styles these pages to match the app, so change the two together. `icon.png` is a small copy of `assets/icon.png` for these pages. `support.html` says how to get help; the app links to it, and it is the Support URL for the App Store.
+- `assets/`: the font and icons. `AppIcon.icon` is the iPhone app's icon, in layers that iOS draws as Liquid Glass. Icon Composer, which comes with Xcode, can open it. `icon.png` is the same icon without the glass, for Android and the website, so change the two together.
 - `targets/widget/`: the iOS widget. `npx expo prebuild` adds it to the Xcode project.
 - `sign/`: the LED sign.
+- `store/`: the App Store screenshots, and what takes them. `header.png` is a banner for the product page, made from the poppies in `src/Poppies.tsx` and the widget.
 - `scripts/`: makes the station list and the server's timetables.
 - `worker/`: the server that holds the Transitland key. `index.ts` takes requests, `cache.ts` answers them, `budget.ts` keeps to the limits, `liveTimes.ts` has 511's live times and timetables, and `subway.ts` has the New York City Subway's.
 - `legacy-ios/`: the original SwiftUI app and its Home Screen widget, only for reference. Its BART timetable has expired, so it shows no departures.

@@ -24,7 +24,7 @@ export function ModeButtons({ choice, onPress }: { choice: Choice; onPress: (mod
             selected && mode !== selected && styles.modeButtonOff,
           ]}
         >
-          <ModeIcon mode={mode} size={26} color={mode === selected ? colors.background : colors.orange} />
+          <ModeIcon mode={mode} size={26} color={mode === selected ? colors.navy : colors.orange} />
         </Pressable>
       ))}
     </>
@@ -51,7 +51,7 @@ export function Switches({ choice, onChange }: { choice: Choice; onChange: (choi
       })}
       <SwitchRow
         icon={<MaterialCommunityIcons name="clock" size={24} color={colors.violet} />}
-        label="Scheduled times only"
+        label="Scheduled times"
         value={choice.timetable ?? false}
         onChange={() => onChange(toggleTimetable(choice))}
       />

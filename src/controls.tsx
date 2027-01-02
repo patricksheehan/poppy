@@ -35,6 +35,6 @@ const styles = StyleSheet.create({
   link: { color: colors.orange, textDecorationLine: 'underline' },
   small: { fontSize: 13, textAlign: 'center' },
   button: { backgroundColor: colors.orange, borderRadius: 8, padding: 14, alignItems: 'center' },
-  buttonText: { color: colors.background },
+  buttonText: { color: colors.navy },
   field: { borderWidth: 1, borderColor: colors.gray, borderRadius: 8, padding: 12, textTransform: 'none' },
 });
