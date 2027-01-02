@@ -1,6 +1,9 @@
 /* For support.html, privacy.html and terms.html. Keep it in step with the app: colors, font and lowercase with src/theme.ts, and the header with src/Bar.tsx. */
 @font-face { font-family: RobotoMono; src: url(RobotoMono-Regular.ttf); font-display: swap; }
-body { --side: max(20px, calc(50% - 320px)); margin: 0; padding-bottom: 20px; background: #002B36; color: #C3C6F7; font: 15px/1.6 RobotoMono, monospace; overflow-wrap: break-word; -webkit-text-size-adjust: 100%; }
+html { background: #0C3540; }
+/* As in index.html. */
+html::before { content: ""; position: fixed; z-index: -1; inset: -120px 0; background: linear-gradient(#214651 120px, #0C3540 calc(100% - 120px)); pointer-events: none; }
+body { --side: max(20px, calc(50% - 320px)); margin: 0; padding-bottom: 20px; color: #C3C6F7; font: 15px/1.6 RobotoMono, monospace; overflow-wrap: break-word; -webkit-text-size-adjust: 100%; }
 body > * { margin-left: var(--side); margin-right: var(--side); }
 h1, h2, a { color: #FA8205; }
 h1, h2, .button, .link { text-transform: lowercase; }
@@ -16,7 +19,7 @@ header {
 /* Browsers barely blur near the edges, so this reaches past the header, and the mask cuts off the rest. Nothing is past the screen's edge, so there it fades to the background. */
 header::before {
   content: ""; position: absolute; z-index: -1; inset: 0 0 -40px; pointer-events: none;
-  background: linear-gradient(var(--outside, #002B36), #002B3659 24px);
+  background: linear-gradient(var(--outside, #214651), #21465159 24px);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
   -webkit-mask-image: linear-gradient(#000 calc(100% - 40px), transparent calc(100% - 40px));
@@ -25,4 +28,4 @@ header::before {
 header img { display: block; border-radius: 10px; }
 .button { display: inline-block; padding: 12px 20px; border-radius: 8px; background: #FA8205; color: #002B36; text-decoration: none; }
 /* Safari on iPhone shows the page behind its own bar, so the blur covers that too. That breaks it in Chrome. */
-@supports (-webkit-touch-callout: none) { header::before { --outside: #002B3659; top: -120px; } }
+@supports (-webkit-touch-callout: none) { header::before { --outside: #21465159; top: -120px; } }

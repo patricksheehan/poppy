@@ -9,6 +9,7 @@ import { chooseTimes, toRows } from '../core/departures.ts';
 import type { Place } from '../core/geocode.ts';
 import type { Mode } from '../core/types.ts';
 import { AddressForm } from './AddressForm';
+import { Background } from './Background';
 import { Bar } from './Bar';
 import { Info } from './Info';
 import { ModeButtons } from './ModeControls';
@@ -133,6 +134,7 @@ export function Departures(props: DeparturesProps) {
         <ModeButtons choice={choice} onPress={(mode) => select(toggleSelected(choice, mode))} />
       </Bar>
       <BlurTargetView ref={setContent} style={[styles.screen, WEB_CLIP]}>
+        <Background />
         <Animated.View {...swipe.panHandlers} style={[styles.page, WEB_SWIPE, swipe.style]}>
           <ScrollView
             ref={scroller}
@@ -234,7 +236,7 @@ const WEB_CLIP: object | undefined = WEB ? { overflowX: 'clip' } : undefined;
 const WEB_SWIPE: object | undefined = WEB ? { touchAction: 'pan-y pinch-zoom' } : undefined;
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
+  screen: { flex: 1 },
   page: { flex: 1 },
   content: { ...column, flexGrow: 1, padding: 20, gap: 32 },
   modeButtons: { ...column, flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingVertical: 8 },
