@@ -7,6 +7,7 @@ What changed and why, newest first. The README and the code comments describe on
 - **Ferries**, in the app, widget and website. They are off until switched on behind the info icon, because most people never take one. The choice is stored as `ferry`, not in `hidden`, so that they are also off for people who chose their modes before. Without `modes`, the server leaves them out too, because earlier versions of the widget cannot read them.
 - 511's data seldom says where a ferry goes, so the server's timetables name the trip's last stop. With your own key, the route's name shows instead.
 - Golden Gate, Treasure Island and Angel Island ferries have no live times, so their scheduled times always show, in red. Otherwise they would never appear for most people.
+- **Pictures on the WS2812B sign:** a wave and a baseball can replace the names of the directions, which leaves room for a next time that is twice as tall.
 - The contact email is now support@poppytransit.app, to match the website's address.
 
 ## 2027-01-01

@@ -12,6 +12,7 @@ esphome:
   min_version: 2026.12.0
   includes:
     - poppy_art.h
+    - poppy_pictures.h
     - poppy_sign.h
   on_boot:
     priority: 800 # before anything draws
