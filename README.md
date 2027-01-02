@@ -92,22 +92,43 @@ Gray-brown times come from the timetable. The others are live.
 
 ### ESPHome
 
-`sign/esphome/` is the same window sign for an ESP32 instead of a Raspberry Pi. It always has the large layout, for one line at two 511 stops.
+`sign/esphome/` is the window sign for an ESP32 instead of a Raspberry Pi, for one line at two 511 stops. There are two kinds:
 
-**Hardware:** an [Adafruit Matrix Portal S3](https://www.adafruit.com/product/6475), four 64x32 HUB75 panels with 4 mm pitch, and a 5V 10A supply for the panels. That version of the board also needs a 2.4 GHz uFL antenna.
+| File | LEDs | Shows |
+|---|---|---|
+| `poppy-window.yaml` | four 64x32 HUB75 panels with 4 mm pitch | the large layout, 128x64 |
+| `poppy-window-ws2812b.yaml` | six 16x16 WS2812B (NeoPixel) panels of 160 mm | a smaller layout, 48x32, with labels of about 8 letters |
+
+To set up either:
+
+1. [Install ESPHome](https://esphome.io/guides/installing_esphome) 2026.12 or later.
+2. Copy `sign/esphome/secrets.example.yaml` to `sign/esphome/secrets.yaml` and fill it in.
+3. Set your stops, labels and colors in a copy of the sign's file in the same folder. Git ignores names that start with `my-`. A stop code is the number on the pole.
+4. Connect the board by USB and run `esphome run` with that file. Later updates go over Wi-Fi.
+
+In Home Assistant, the sign has a switch and its day and night brightness. After changing `sign/font.ts` or `sign/poppy.ts`, run `node sign/esphome/art.ts`.
+
+#### HUB75 panels
+
+**Hardware:** an [Adafruit Matrix Portal S3](https://www.adafruit.com/product/6475), the panels, and a 5V 10A supply for them. That version of the board also needs a 2.4 GHz uFL antenna.
 
 Chain the panels as above, starting from the board. Power the board by USB-C and the panels from the 5V supply, and do not connect the supply to the board's 5V terminal.
 
 The board can plug straight into the first panel's input, but then it sticks out past the edge. To keep it inside a frame, connect it with one of the panels' ribbon cables instead. Leave its address E jumper open, which is for 64x64 panels. If a panel stays dark or shows garbage, it may have another driver chip: try `shift_driver: FM6126A` under `display`.
 
-1. [Install ESPHome](https://esphome.io/guides/installing_esphome) 2026.12 or later.
-2. Copy `sign/esphome/secrets.example.yaml` to `sign/esphome/secrets.yaml` and fill it in.
-3. Set your stops, labels and colors in a copy of `sign/esphome/poppy-window.yaml` in the same folder. Git ignores names that start with `my-`. A stop code is the number on the pole.
-4. Connect the board by USB and run `esphome run` with that file. Later updates go over Wi-Fi.
+To try one panel first, powered by the board, see `panel_rows` in the file.
 
-To try one panel first, powered by the board, see `panel_rows` in the file. In Home Assistant, the sign has a switch and its day and night brightness.
+#### WS2812B panels
 
-After changing `sign/font.ts` or `sign/poppy.ts`, run `node sign/esphome/art.ts`.
+**Hardware:** a [Mini Sparkle Motion](https://www.adafruit.com/product/6314), which has an ESP32 and the 5V signal these LEDs need, the panels, and two 5V 10A supplies.
+
+1. Fix the panels to a rigid back in two rows of three, all the same way up.
+2. Seen from the front, connect the data of each panel's output to the next one's input: the top row from left to right, then the bottom row from right to left. Connect the board's output 32 and ground to the first panel's input, but not its 5V.
+3. Use one supply for each row, and connect it to the separate power wires of all three panels. Panels also pass 5V along with the data, so cut that wire between the two rows. Connect the grounds of everything.
+4. Power the board by USB-C.
+5. Set `test` to `"true"` in the file to see how the LEDs in your panels are connected, then set `first_led` and `led_runs` to match. The blue dots count the panels.
+
+All LEDs at full white would need over 90 A. The sign lights few of them, and dims itself to stay under `max_milliamps`. **Do not connect other software to the panels without such a limit.**
 
 ## Deployment
 
