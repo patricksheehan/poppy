@@ -24,7 +24,7 @@ export function ModeButtons({ choice, onPress }: { choice: Choice; onPress: (mod
             selected && mode !== selected && styles.modeButtonOff,
           ]}
         >
-          <ModeIcon mode={mode} size={26} color={mode === selected ? colors.background : colors.orange} />
+          <ModeIcon mode={mode} size={26} color={mode === selected ? colors.navy : colors.orange} />
         </Pressable>
       ))}
     </>

@@ -55,7 +55,7 @@ export function Bar({ edge, behind, onHeight, hidden = false, style, children }:
       )}
       <View
         style={[
-          !WEB && styles.tint,
+          !WEB && (edge === 'top' ? styles.topTint : styles.bottomTint),
           {
             // At the bottom, half on each side, to center the content.
             paddingTop: edge === 'top' ? insets.top : insets.bottom / 2,
@@ -85,7 +85,7 @@ const WEB_BLUR: object = {
   bottom: -40,
   pointerEvents: 'none',
   backdropFilter: 'blur(10px)',
-  backgroundImage: `linear-gradient(${SAFARI_ON_IPHONE ? colors.bar : colors.background}, ${colors.bar} 24px)`,
+  backgroundImage: `linear-gradient(${SAFARI_ON_IPHONE ? colors.barTop : colors.backgroundTop}, ${colors.barTop} 24px)`,
   maskImage: 'linear-gradient(#000 calc(100% - 40px), transparent calc(100% - 40px))',
 };
 
@@ -93,5 +93,6 @@ const styles = StyleSheet.create({
   bar: { position: 'absolute', left: 0, right: 0, zIndex: 1, borderColor: colors.divider },
   top: { top: 0 },
   bottom: { bottom: 0, borderTopWidth: StyleSheet.hairlineWidth },
-  tint: { backgroundColor: Platform.OS === 'ios' ? colors.barIos : colors.bar },
+  topTint: { backgroundColor: Platform.OS === 'ios' ? colors.barTopIos : colors.barTop },
+  bottomTint: { backgroundColor: Platform.OS === 'ios' ? colors.barBottomIos : colors.barBottom },
 });
