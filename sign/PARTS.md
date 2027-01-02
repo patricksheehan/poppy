@@ -1,6 +1,6 @@
 # Parts for the window sign
 
-What to buy for the two ESPHome signs, which are about 20 in wide. The [README](../README.md#esphome) explains how to build them. Prices are from January 2, 2027, before tax and shipping, and those with ~ are estimates.
+What to buy for the two ESPHome signs, which are about 20 in wide. The [README](README.md#esphome) explains how to build them. Prices are from January 2, 2027, before tax and shipping, and those with ~ are estimates.
 
 | | WS2812B (**selected**) | Outdoor HUB75 |
 |---|---|---|

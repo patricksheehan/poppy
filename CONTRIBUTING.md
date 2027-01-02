@@ -19,7 +19,7 @@ EXPO_PUBLIC_DEMO=1 npx expo start
 
 This uses made-up departures, so it needs no key. Press `w` to open it in a browser, or scan the QR code with your phone. Please use it when you can: without it, the app uses Poppy's own server, whose monthly requests everyone shares.
 
-The LED sign runs without hardware: `node sign/main.ts sign/examples/bart.json --preview`. The [README](README.md) covers the iOS widget, the server and where things are in the code.
+The LED sign runs without hardware: `node sign/main.ts sign/examples/bart.json --preview`. See [its README](sign/README.md). [Deployment](docs/deployment.md) covers the server, and how to time the iOS widget.
 
 ## Before you open a pull request
 
@@ -35,7 +35,7 @@ npm run typecheck --prefix worker
 - Keep each pull request to one change, and add a test when you change how `core/` or `worker/` behaves.
 - Keep the app, the iOS widget and the website alike. A change to the look usually belongs in `public/` too.
 - If the app uses data in a new way, say so in the pull request, because `public/privacy.html` has to change with it.
-- Comments and the README describe how things are now. Reasons and history go in `CHANGELOG.md`.
+- Comments and the documentation describe how things are now. Reasons and history go in `CHANGELOG.md`.
 - Add screenshots when you change how something looks.
 - AI tools are fine, but read, understand and test what you send.
 
