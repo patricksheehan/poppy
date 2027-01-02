@@ -6,7 +6,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { SERVER_URL } from './config';
 import { Departures } from './Departures';
 import { KeyForm } from './KeyForm';
-import { colors, column } from './theme';
+import { column, screen } from './theme';
 import { useApiKey } from './useApiKey';
 import { useChoice } from './useChoice';
 import { usePlace } from './usePlace';
@@ -55,6 +55,6 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
+  screen,
   content: { ...column, flexGrow: 1, padding: 20 },
 });

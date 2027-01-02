@@ -15,7 +15,7 @@ import { ModeButtons } from './ModeControls';
 import { WEB } from './platform';
 import { Poppies } from './Poppies';
 import { StopSection } from './StopSection';
-import { colors, column, footerText, pill, text } from './theme';
+import { colors, column, footerText, pill, screen, text } from './theme';
 import { useNearby } from './useNearby';
 import { useScrolledDown } from './useScrolledDown';
 import { useSwipe } from './useSwipe';
@@ -234,7 +234,7 @@ const WEB_CLIP: object | undefined = WEB ? { overflowX: 'clip' } : undefined;
 const WEB_SWIPE: object | undefined = WEB ? { touchAction: 'pan-y pinch-zoom' } : undefined;
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
+  screen,
   page: { flex: 1 },
   content: { ...column, flexGrow: 1, padding: 20, gap: 32 },
   modeButtons: { ...column, flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingVertical: 8 },

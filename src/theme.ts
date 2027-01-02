@@ -1,3 +1,5 @@
+import { WEB } from './platform';
+
 export const colors = {
   background: '#002B36',
   divider: '#0B4250',
@@ -34,5 +36,8 @@ export const pill = {
   justifyContent: 'center',
   backgroundColor: colors.button,
 } as const;
+
+/** Fills the screen. On the website the page has the background, with the poppies of public/field.js on it. */
+export const screen = { flex: 1, backgroundColor: WEB ? undefined : colors.background } as const;
 
 export const footerText = { ...text, color: colors.orange, fontSize: 13, textAlign: 'center' } as const;
