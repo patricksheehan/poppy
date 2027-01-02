@@ -54,10 +54,9 @@ export function Departures(props: DeparturesProps) {
   const [enteringAddress, setEnteringAddress] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
   const showForm = !demo && (enteringAddress || locationFailed);
-  // The content scrolls behind the bar, so it needs room there.
+  // The content scrolls behind the bottom bar, so it needs room there.
   const insets = useSafeAreaInsets();
   const [content, setContent] = useState<ComponentRef<typeof View> | null>(null);
-  const [topBar, setTopBar] = useState(insets.top + 60);
   const [bottomBar, setBottomBar] = useState(insets.bottom + 42);
   const { scrolledDown, onScroll, reset } = useScrolledDown();
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -88,6 +87,7 @@ export function Departures(props: DeparturesProps) {
     onChangeChoice(next);
     reset();
     if (WEB) window.scrollTo(0, 0);
+    else scroller.current?.scrollTo({ y: 0, animated: false });
   };
   const swipe = useSwipe({
     onSwipe: (step) => select(stepSelected(choice, step)),
@@ -131,18 +131,14 @@ export function Departures(props: DeparturesProps) {
   );
   return (
     <View style={styles.screen}>
-      <Bar edge="top" behind={content} onHeight={setTopBar} style={styles.modeButtons}>
-        <ModeButtons choice={choice} onPress={(mode) => select(toggleSelected(choice, mode))} />
-      </Bar>
       <BlurTargetView ref={setContent} style={[styles.screen, WEB_CLIP]}>
         <Background />
-        <Animated.View {...swipe.panHandlers} style={[styles.page, WEB_SWIPE, swipe.style]}>
+        {/* In the app the content stops below the status bar, to keep the clock readable. */}
+        <View {...swipe.panHandlers} style={[styles.page, { paddingTop: insets.top }, WEB_SWIPE]}>
           <ScrollView
             ref={scroller}
-            key={selected ?? 'all'} // starts at the top
             contentContainerStyle={{
               flexGrow: 1,
-              paddingTop: topBar,
               paddingBottom: WEB ? insets.bottom : bottomBar,
               paddingLeft: insets.left,
               paddingRight: insets.right,
@@ -151,63 +147,62 @@ export function Departures(props: DeparturesProps) {
             onScroll={WEB ? undefined : onScroll}
             scrollEventThrottle={16}
             automaticallyAdjustsScrollIndicatorInsets={false}
-            scrollIndicatorInsets={{ top: topBar, bottom: bottomBar }}
+            scrollIndicatorInsets={{ bottom: bottomBar }}
             keyboardShouldPersistTaps="handled"
             refreshControl={
               <RefreshControl
                 refreshing={loading && complete}
                 onRefresh={refresh}
                 tintColor={colors.orange}
-                progressViewOffset={topBar}
               />
             }
           >
-            <View style={styles.content}>
-              {error && <Text style={[text, styles.error]}>{error}</Text>}
-              {!demo && nearby && updatedAt !== undefined && now - updatedAt >= OLD_MS && (
-                <Text style={[text, styles.error]}>These times are from {describeTime(updatedAt, now)}</Text>
-              )}
-              {showForm && <AddressForm onChoose={changePlace} />}
-              {!nearby && !error && !showForm && <ActivityIndicator color={colors.orange} style={styles.spinner} />}
-              {noTimes && !loading && !showForm && <Poppies />}
-              {nearby?.map((n) => (
-                <StopSection
-                  key={`${n.mode} ${n.stop?.stopIds[0]}`}
-                  nearby={n}
-                  now={now}
-                  loading={loading}
-                  showIcon={!selected}
-                  timetable={choice.timetable}
-                />
-              ))}
-              {nearby && !complete && loading && <ActivityIndicator color={colors.orange} />}
-              {mayHaveMore && (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => setMore({ mode: selected, stops: Math.min(stops + STOPS_AT_A_TIME, MAX_STOPS) })}
-                  style={styles.moreStops}
-                >
-                  <Text style={[text, styles.moreStopsText]}>More stops</Text>
-                </Pressable>
-              )}
+            <View style={styles.modeButtons}>
+              <ModeButtons choice={choice} onPress={(mode) => select(toggleSelected(choice, mode))} />
             </View>
-            {WEB && (
-              <View style={styles.footer}>
-                {info}
-                {footerRow}
+            {/* Only this moves sideways, so that the buttons show what a swipe selected. */}
+            <Animated.View style={[styles.swiped, swipe.style]}>
+              <View style={styles.content}>
+                {error && <Text style={[text, styles.error]}>{error}</Text>}
+                {!demo && nearby && updatedAt !== undefined && now - updatedAt >= OLD_MS && (
+                  <Text style={[text, styles.error]}>These times are from {describeTime(updatedAt, now)}</Text>
+                )}
+                {showForm && <AddressForm onChoose={changePlace} />}
+                {!nearby && !error && !showForm && <ActivityIndicator color={colors.orange} style={styles.spinner} />}
+                {noTimes && !loading && !showForm && <Poppies />}
+                {nearby?.map((n) => (
+                  <StopSection
+                    key={`${n.mode} ${n.stop?.stopIds[0]}`}
+                    nearby={n}
+                    now={now}
+                    loading={loading}
+                    showIcon={!selected}
+                    timetable={choice.timetable}
+                  />
+                ))}
+                {nearby && !complete && loading && <ActivityIndicator color={colors.orange} />}
+                {mayHaveMore && (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setMore({ mode: selected, stops: Math.min(stops + STOPS_AT_A_TIME, MAX_STOPS) })}
+                    style={styles.moreStops}
+                  >
+                    <Text style={[text, styles.moreStopsText]}>More stops</Text>
+                  </Pressable>
+                )}
               </View>
-            )}
+              {WEB && (
+                <View style={styles.footer}>
+                  {info}
+                  {footerRow}
+                </View>
+              )}
+            </Animated.View>
           </ScrollView>
-        </Animated.View>
+        </View>
       </BlurTargetView>
       {!WEB && (
-        <Bar
-          edge="bottom"
-          behind={content}
-          onHeight={setBottomBar}
-          hidden={scrolledDown && !showInfo}
-          style={styles.footer}
-        >
+        <Bar behind={content} onHeight={setBottomBar} hidden={scrolledDown && !showInfo} style={styles.footer}>
           {info}
           {footerRow}
         </Bar>
@@ -216,7 +211,7 @@ export function Departures(props: DeparturesProps) {
   );
 }
 
-/** On the web the page scrolls instead of the view (see Bar.tsx). */
+/** On the web the page scrolls instead of the view. */
 function scrollToTop(view: ComponentRef<typeof ScrollView> | null) {
   if (WEB) window.scrollTo({ top: 0, behavior: 'smooth' });
   else view?.scrollTo({ y: 0 });
@@ -227,7 +222,7 @@ function topInWindow(view: ComponentRef<typeof View> | null): number {
   return (view as unknown as Element | null)?.getBoundingClientRect().top ?? 0;
 }
 
-// The page scrolls instead (see Bar.tsx).
+// The page itself scrolls instead, so that it shows behind Safari's own bars on iPhone.
 const WEB_SCROLL: object | undefined = WEB ? { overflow: 'visible' } : undefined;
 
 // Else the page could scroll sideways during a swipe.
@@ -239,6 +234,7 @@ const WEB_SWIPE: object | undefined = WEB ? { touchAction: 'pan-y pinch-zoom' } 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   page: { flex: 1 },
+  swiped: { flexGrow: 1 },
   content: { ...column, flexGrow: 1, padding: 20, gap: 26 },
   modeButtons: { ...column, flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingVertical: 8 },
   moreStops: pill,

@@ -6,7 +6,7 @@
   const BEHIND_TEXT = 0.24, AT_THE_SIDES = 0.75; // opacity
   const FONT = 14, LINE = 17; // px
   const FRAME_MS = 80;
-  const TOP_ROWS = 9; // for the bar and the tallest bloom, because the bar's blur would cut it off
+  const TOP_ROWS = 9; // of sky, with the tallest bloom in it
   const BLOOMS = [
     [" .@@@.  .@. ", "@@@@@@.@@@", "'@@@@@@@@'", "  '%@@%'"],
     [" .@@@.  .@@.", "@@@@@@@.@@@@@", "'@@@%:::%@@@'", "  '@@@@@@@'"],
@@ -24,10 +24,10 @@
   canvas.ariaHidden = 'true';
   // In front of the page's gradient, which has the same z-index.
   canvas.style.cssText = 'position: fixed; top: 0; left: 0; z-index: -1; margin: 0; pointer-events: none';
-  // A panel behind the text, which blurs and slightly shades the field. It starts below the bar, which has its own blur.
+  // A panel behind the text, which blurs and slightly shades the field.
   const panel = document.createElement('div');
-  panel.style.cssText = `position: fixed; top: 64px; bottom: 0; left: 50%; width: ${COLUMN + 40}px; z-index: -1;
-    margin: 0 0 0 ${-(COLUMN + 40) / 2}px; pointer-events: none; border-radius: 14px 14px 0 0;
+  panel.style.cssText = `position: fixed; top: 0; bottom: 0; left: 50%; width: ${COLUMN + 40}px; z-index: -1;
+    margin: 0 0 0 ${-(COLUMN + 40) / 2}px; pointer-events: none;
     background: #002B362E; box-shadow: 0 2px 10px #00141AB3;
     -webkit-backdrop-filter: blur(2.5px); backdrop-filter: blur(2.5px)`;
   document.body.prepend(canvas, panel);

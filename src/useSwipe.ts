@@ -21,7 +21,10 @@ interface Swipe {
   enabled: boolean;
 }
 
-/** Lets a finger drag a view sideways to get to the next one. Spread the result's parts over an `Animated.View`. */
+/**
+ * Lets a finger drag a view sideways to get to the next one. `style` is for an `Animated.View` with what moves, and
+ * `panHandlers` for a view around its scroll view, because on iOS only that keeps it from scrolling during a swipe.
+ */
 export function useSwipe({ onSwipe, enabled }: Swipe) {
   const { width } = useWindowDimensions();
   const latest = useRef({ onSwipe, enabled, width });
