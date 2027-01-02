@@ -19,6 +19,10 @@ export interface Live {
   trips: Map<string, Map<string, StopTime[]> | null>;
   /** GTFS route_ids of the trips. */
   routes: Set<string>;
+  /** The same, by trip_id. */
+  routeOf: Map<string, string>;
+  /** When the agency made it, in Unix milliseconds. */
+  madeAt: number;
 }
 
 interface StopTime {
@@ -89,13 +93,17 @@ export function busStopsNear({ stops, stations }: BusStops, here: LatLon, radius
 
 /** Reads the protocol buffer, which takes about 15 ms. Throws if it is something else. */
 export function readFeed(bytes: Uint8Array): Live {
-  const live: Live = { trips: new Map(), routes: new Set() };
+  const live: Live = { trips: new Map(), routes: new Set(), routeOf: new Map(), madeAt: 0 };
   let hasHeader = false;
   for (const [field, value] of fields(bytes)) {
-    if (field === 1) hasHeader = true;
+    if (field === 1) {
+      hasHeader = true;
+      if (typeof value !== 'number') live.madeAt = Number(first(value, 3) ?? 0) * 1000;
+    }
     const update = field === 2 && typeof value !== 'number' && first(value, 3); // FeedEntity.trip_update
     if (!update || typeof update === 'number') continue;
     let tripId = '';
+    let route = '';
     let cancelled = false;
     const stops = new Map<string, StopTime[]>();
     for (const [part, content] of fields(update)) {
@@ -103,7 +111,7 @@ export function readFeed(bytes: Uint8Array): Live {
       if (part === 1) {
         for (const [k, v] of fields(content)) {
           if (k === 1) tripId = text(v);
-          if (k === 5) live.routes.add(text(v));
+          if (k === 5) live.routes.add(route = text(v));
           if (k === 4) cancelled = v === 3 || v === 7; // CANCELED, DELETED
         }
       } else if (part === 2) {
@@ -124,7 +132,9 @@ export function readFeed(bytes: Uint8Array): Live {
         stops.set(stopId, times);
       }
     }
-    if (tripId) live.trips.set(tripId, cancelled ? null : stops);
+    if (!tripId) continue;
+    live.trips.set(tripId, cancelled ? null : stops);
+    live.routeOf.set(tripId, route);
   }
   if (!hasHeader) throw new Error('Not a feed');
   return live;
