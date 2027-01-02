@@ -10,6 +10,10 @@ What changed and why, newest first. The README and the code comments describe on
 
 ## 2027-01-01
 
+- **LED sign on an ESP32:** the window sign also runs on a Matrix Portal S3 with ESPHome, which is cheaper than a Raspberry Pi and has no SD card to wear out. Its drawing code is a copy in C++, so a test checks that both draw the same pixels.
+- **LED sign with WS2812B panels:** a second ESPHome sign, for LEDs bright enough to read in daylight. They are larger and fewer, so it has its own small layout. Both signs share `common.yaml`.
+- The HUB75 sign for ESPHome can also use outdoor panels, which are wired differently inside.
+- Added a parts list for both ESPHome signs. The WS2812B one is the one selected to build, because its panels are easier to get.
 - **LED sign for a window:** signs of 128x64 and up draw the times three times as large, to be read from the street. Panels can be stacked in two rows, directions can have colors, the sign can dim at night, and it can show poppytransit.app once a minute. With two stops, they are shown in the order of the config, not by number.
 - **Open to contributions:** added a contributing guide, issue forms, a security policy and a code of conduct. Poppy's license now has an exception for app stores, whose terms can conflict with the GPL, so that other people's work can be in the published app. The station list can update itself with a deploy key, so that `main` can require pull requests.
 - **Widget age:** times dim and show their age after 5 minutes, and a checkmark shows for a minute after they load. iOS has no way to show that it is reloading a widget by itself, so this shows when that is due and when it has happened.

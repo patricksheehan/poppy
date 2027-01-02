@@ -1,0 +1,59 @@
+# The window sign on a Mini Sparkle Motion and six 16x16 WS2812B panels. See "ESPHome" in the README.
+substitutions:
+  # One 511 stop code for each direction, top first, and what to call it, in about 8 letters.
+  top_stop: "15199"
+  top_label: Beach
+  top_color: "0x35b0ff"
+  bottom_stop: "15200"
+  bottom_label: Ballpark
+  bottom_color: "0xffa000"
+  # Where each panel's first LED is, seen from the front, and whether its rows or its columns
+  # are connected first: top_left, top_right, bottom_left or bottom_right, and across or down.
+  # To find out, set test to "true". The first LED is white and the 15 after it are green.
+  first_led: top_left
+  led_runs: across
+  test: "false"
+  max_milliamps: "14000" # for all LEDs together, from two 10A supplies
+
+packages:
+  common: !include common.yaml
+
+esp32:
+  board: esp32dev
+  variant: esp32
+  flash_size: 4MB
+
+light:
+  - platform: esp32_rmt_led_strip
+    id: leds
+    internal: true
+    pin: GPIO32
+    chipset: WS2812
+    channel_colors: GRB
+    num_leds: 1536
+    rmt_symbols: 512 # all there are, so that Wi-Fi cannot interrupt the signal
+    gamma_correct: 2.2
+    default_transition_length: 0s
+    restore_mode: ALWAYS_OFF # the effect turns it on, or it would start all white
+    power_estimation: # assumes 60 mA for a white LED, and dims the sign to stay under the limit
+      max_current_ma: ${max_milliamps}
+    effects:
+      - addressable_lambda:
+          name: Sign
+          update_interval: 1s
+          lambda: |-
+            it.all() = Color::BLACK;
+            if (${test}) return poppy::draw_led_test([&](int led, uint32_t color) { it[led] = Color(color); });
+            const auto now = id(clock_time).now();
+            const poppy::LedOrder order("${first_led}", "${led_runs}");
+            const uint8_t level = id(brightness) * 2.55f;
+            poppy::draw_small_sign([&](int x, int y, uint32_t color) { it[order.index(x, y)] = Color(color) * level; },
+                                   poppy::stops, now.is_valid() ? now.timestamp : 0, ${show_address});
+
+esphome:
+  on_boot:
+    priority: -100 # when everything is ready
+    then:
+      - light.turn_on:
+          id: leds
+          effect: Sign

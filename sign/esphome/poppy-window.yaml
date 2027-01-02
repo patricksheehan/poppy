@@ -1,0 +1,69 @@
+# The window sign on a Matrix Portal S3 and four HUB75 panels. See "ESPHome" in the README.
+substitutions:
+  # One 511 stop code for each direction, top first, and what to call it.
+  top_stop: "15199"
+  top_label: Ocean Beach
+  top_color: "0x35b0ff"
+  bottom_stop: "15200"
+  bottom_label: Caltrain/Ballpark
+  bottom_color: "0xffa000"
+  # To try a single panel, set these to 1, 1 and HORIZONTAL. It shows the top left quarter.
+  panel_rows: "2"
+  panel_cols: "2"
+  panel_layout: TOP_RIGHT_DOWN
+  # Indoor panels have a 1/16 scan rate. For outdoor ones with 1/8, use SCAN_1_8_32PX_FULL, or
+  # SCAN_1_8_32PX_HIGH if the picture is then in scrambled strips.
+  scan_wiring: STANDARD_TWO_SCAN
+  shift_driver: GENERIC # or the panel's driver chip, such as FM6126A, if it stays dark or shows garbage
+
+packages:
+  common: !include common.yaml
+
+esp32:
+  board: adafruit_matrixportal_esp32s3
+  variant: esp32s3
+  flash_size: 8MB
+
+psram:
+  mode: quad
+
+interval:
+  - interval: 1s
+    then:
+      - lambda: |-
+          const int level = id(brightness) > 0 ? std::max(1, int(id(brightness) * 2.55f)) : 0;
+          static int last = -1;
+          if (level != last) id(panels).set_brightness(last = level);
+          id(panels).update();
+
+display:
+  - platform: hub75
+    id: panels
+    board: adafruit-matrix-portal-s3
+    panel_width: 64
+    panel_height: 32
+    layout_rows: ${panel_rows}
+    layout_cols: ${panel_cols}
+    layout: ${panel_layout}
+    scan_wiring: ${scan_wiring}
+    shift_driver: ${shift_driver}
+    auto_clear_enabled: false # only pixels that change are drawn, so nothing blinks
+    min_refresh_rate: 100
+    update_interval: never # the interval above does it
+    lambda: |-
+      const auto now = id(clock_time).now();
+      // In the PSRAM, because the panels and Wi-Fi need the internal memory.
+      constexpr size_t SIZE = poppy::WIDTH * poppy::HEIGHT;
+      static uint32_t *shown = RAMAllocator<uint32_t>().allocate(SIZE * 2);
+      static bool first = true;
+      if (shown == nullptr) return;
+      uint32_t *next = shown + SIZE;
+      if (first) std::fill_n(shown, SIZE, 0);
+      first = false;
+      std::fill_n(next, SIZE, 0);
+      poppy::draw_sign([&](int x, int y, uint32_t color) { next[y * poppy::WIDTH + x] = color; },
+                       poppy::stops, now.is_valid() ? now.timestamp : 0, ${show_address});
+      for (size_t i = 0; i < SIZE; i++) {
+        if (next[i] != shown[i]) it.draw_pixel_at(i % poppy::WIDTH, i / poppy::WIDTH, Color(next[i]));
+      }
+      std::copy_n(next, SIZE, shown);
