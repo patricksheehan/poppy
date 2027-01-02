@@ -196,7 +196,7 @@ With an `API_KEY_511`, the server gets 511's live times for the whole Bay Area e
 
 `store/` has the screenshots to upload to App Store Connect, in the two iPhone sizes it asks for. To take them again, run "Screenshots" from the Actions tab. It builds the app, opens it near 16th and Mission in simulators, adds the widget to the Home Screen, and opens a pull request with the new images, including the one at the top of this page. On a branch other than `main`, it commits them to that branch instead.
 
-They show real departures, so run it on a weekday during the day. It uses a few of the server's monthly requests.
+It takes about half an hour. The images show real departures, so run it on a weekday during the day. It uses a few of the server's monthly requests.
 
 To set up, allow GitHub Actions to create pull requests under Settings > Actions > General. It uses the `STATIONS_DEPLOY_KEY` from Protecting `main`, so that the checks run on its pull request.
 

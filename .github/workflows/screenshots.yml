@@ -4,9 +4,6 @@
 name: Screenshots
 on:
   workflow_dispatch:
-  push: # TEMPORARY, to test this before it is on main
-    branches: [claude/sweet-dijkstra-jr35no]
-    paths: [.github/workflows/screenshots.yml, 'store/shots/**']
 
 permissions:
   contents: read
