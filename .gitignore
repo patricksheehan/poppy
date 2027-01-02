@@ -20,6 +20,9 @@ expo-env.d.ts
 # Made from expo-target.config.js by expo prebuild
 /targets/*/Assets.xcassets/
 
+# Made from project.yml by xcodegen
+/store/shots/*.xcodeproj/
+
 # LED sign
 sign/config.json
 sign/.env
