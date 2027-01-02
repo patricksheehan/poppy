@@ -85,6 +85,22 @@ struct EntryView: View {
 
     var body: some View {
         WidgetContent(entry: entry, small: family == .systemSmall, textScale: family.isExtraLarge ? 15.0 / 13 : 1)
-            .containerBackground(navy, for: .widget)
+            .containerBackground(for: .widget) { background }
+    }
+
+    /// iOS lightens this on the Home Screen, into the gradient of the app (src/theme.ts). iOS 26 does so only in
+    /// the top half, so there this makes up for the rest.
+    @ViewBuilder private var background: some View {
+        if #available(iOS 27.0, *) {
+            navy
+        } else if #available(iOS 26.0, *) {
+            LinearGradient(
+                colors: [Color(hex: "#052E39"), Color(hex: "#123A44"), Color(hex: "#0C3540")],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        } else {
+            navy
+        }
     }
 }
