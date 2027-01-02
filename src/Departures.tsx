@@ -5,7 +5,6 @@ import { ActivityIndicator, Animated, Pressable, RefreshControl, ScrollView, Sty
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { describeTime } from '../core/age.ts';
 import { availableModes, stepSelected, toggleSelected, type Choice } from '../core/choice.ts';
-import { chooseTimes, toRows } from '../core/departures.ts';
 import type { Place } from '../core/geocode.ts';
 import type { Mode } from '../core/types.ts';
 import { AddressForm } from './AddressForm';
@@ -50,7 +49,6 @@ export function Departures(props: DeparturesProps) {
     choice.timetable ?? false,
   );
   const mayHaveMore = selected && complete && nearby?.length === stops && stops < MAX_STOPS;
-  const noTimes = nearby?.every((n) => toRows(chooseTimes(n.departures, choice.timetable), now).length === 0);
   const [enteringAddress, setEnteringAddress] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
   const showForm = !demo && (enteringAddress || locationFailed);
@@ -169,7 +167,6 @@ export function Departures(props: DeparturesProps) {
                 )}
                 {showForm && <AddressForm onChoose={changePlace} />}
                 {!nearby && !error && !showForm && <ActivityIndicator color={colors.orange} style={styles.spinner} />}
-                {noTimes && !loading && !showForm && <Poppies />}
                 {nearby?.map((n) => (
                   <StopSection
                     key={`${n.mode} ${n.stop?.stopIds[0]}`}
@@ -191,6 +188,7 @@ export function Departures(props: DeparturesProps) {
                   </Pressable>
                 )}
               </View>
+              <Poppies hidden={!complete || showForm} />
               {WEB && (
                 <View style={styles.footer}>
                   {info}
@@ -235,7 +233,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   page: { flex: 1 },
   swiped: { flexGrow: 1 },
-  content: { ...column, flexGrow: 1, padding: 20, gap: 26 },
+  content: { ...column, padding: 20, gap: 26 },
   modeButtons: { ...column, flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingVertical: 8 },
   moreStops: pill,
   moreStopsText: { color: colors.orange },
